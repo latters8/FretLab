@@ -201,7 +201,7 @@ const PhraseSuggestionOverlay: React.FC<PhraseSuggestionOverlayProps> = ({
                   gap: '10px',
                   padding: '6px 10px',
                   borderRadius: '6px',
-                  background: hoveredNote === note ? 'rgba(255,255,255,0.04)' : 'transparent',
+                  background: hoveredNote === note ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)',
                   border: `1px solid ${
                     note.isChordTone ? `${categoryColors.chordTone}33` :
                     note.isTension ? `${categoryColors.tension}33` :
@@ -356,15 +356,15 @@ const PhraseSuggestionOverlay: React.FC<PhraseSuggestionOverlayProps> = ({
                       width: '16px',
                       height: '16px',
                       borderRadius: '3px',
-                      background: note.isRest ? 'rgba(255,255,255,0.05)' : '#00FF9D22',
-                      border: '1px solid rgba(255,255,255,0.06)',
+                      background: note.isRest ? 'rgba(255,255,255,0.1)' : 'rgba(116,214,165,0.38)',
+                      border: '1px solid rgba(255,255,255,0.12)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       fontSize: '7px',
                       fontWeight: 800,
                       fontFamily: 'monospace',
-                      color: note.isRest ? 'rgba(255,255,255,0.2)' : '#00FF9D',
+                      color: note.isRest ? 'rgba(255,255,255,0.35)' : '#163626',
                     }}>
                       {note.isRest ? 'R' : note.fret}
                     </div>

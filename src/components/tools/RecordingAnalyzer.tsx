@@ -86,7 +86,7 @@ const RecordingAnalyzer: React.FC = () => {
       {/* ЗАГОЛОВОК И КНОПКА ЗАПИСИ */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '16px' }}>🎧</span>
+          <span style={{ fontSize: '16px' }}>🎙️</span>
 <span
             style={{
               fontSize: '12px',
@@ -102,7 +102,8 @@ const RecordingAnalyzer: React.FC = () => {
         <button
           onClick={(e) => {
             (e.currentTarget as HTMLButtonElement).blur();
-            isRecording ? stopRecording() : startRecording();
+            if (isRecording) stopRecording();
+            else void startRecording();
           }}
           style={{
             background: isRecording ? '#ff4444' : 'var(--accent)',

@@ -39,6 +39,7 @@ export const useRecordingAnalyzer = () => {
   const [isRecording, setIsRecording] = useState(false);
   const [noteEvents, setNoteEvents] = useState<NoteEvent[]>([]);
   const [summary, setSummary] = useState<RecordingSummary | null>(null);
+  const scaleNotesRef = useRef(new Set(getScaleNotes()));
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -72,9 +73,6 @@ export const useRecordingAnalyzer = () => {
     const avgCents =
       cur.centsSamples.reduce((a, b) => a + b, 0) / (cur.centsSamples.length || 1);
 
-    const scale = getScaleNotes();
-    const inScale = scale.includes(cur.note);
-
     finishedEventsRef.current.push({
       note: cur.note,
       octave: cur.octave,
@@ -83,9 +81,9 @@ export const useRecordingAnalyzer = () => {
       duration,
       avgFrequency,
       avgCents,
-      inScale,
+      inScale: scaleNotesRef.current.has(cur.note),
     });
-  }, [getScaleNotes]);
+  }, []);
 
   const getAudioData = useCallback((): Float32Array | null => {
     if (!analyserRef.current || !isRecording) return null;
@@ -212,6 +210,20 @@ export const useRecordingAnalyzer = () => {
     return { totalNotes, inScaleCount, inScalePercent, avgAbsCents, rhythmCV, outOfScaleNotes, tips };
   }, [bpm]);
 
+  useEffect(() => {
+    const scaleNotes = new Set(getScaleNotes());
+    scaleNotesRef.current = scaleNotes;
+
+    const reclassifiedEvents = noteEvents.map(event => ({
+      ...event,
+      inScale: scaleNotes.has(event.note),
+    }));
+    if (reclassifiedEvents.some((event, index) => event.inScale !== noteEvents[index].inScale)) {
+      setNoteEvents(reclassifiedEvents);
+      setSummary(currentSummary => currentSummary ? buildSummary(reclassifiedEvents) : currentSummary);
+    }
+  }, [getScaleNotes, noteEvents, buildSummary]);
+
   const startRecording = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -252,11 +264,17 @@ export const useRecordingAnalyzer = () => {
     const now = performance.now() - startTimeRef.current;
     finalizeCurrentEvent(now);
 
-    const events = finishedEventsRef.current;
+    const scaleNotes = new Set(getScaleNotes());
+    scaleNotesRef.current = scaleNotes;
+    const events = finishedEventsRef.current.map(event => ({
+      ...event,
+      inScale: scaleNotes.has(event.note),
+    }));
+    finishedEventsRef.current = events;
     setNoteEvents(events);
     setSummary(buildSummary(events));
     setIsRecording(false);
-  }, [finalizeCurrentEvent, buildSummary]);
+  }, [finalizeCurrentEvent, getScaleNotes, buildSummary]);
 
   useEffect(() => {
     return () => {

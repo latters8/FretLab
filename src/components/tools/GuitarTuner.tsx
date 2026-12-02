@@ -107,7 +107,11 @@ const GuitarTuner: React.FC = () => {
           <span style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-muted)', letterSpacing: '0.5px' }}>Chromatic Tuner</span>
         </div>
         <button
-          onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); isActive ? stopTuner() : startTuner(); }}
+          onClick={(e) => {
+            (e.currentTarget as HTMLButtonElement).blur();
+            if (isActive) stopTuner();
+            else void startTuner();
+          }}
           style={{
             background: isActive ? '#ff4444' : 'var(--accent)',
             color: isActive ? '#fff' : '#000',

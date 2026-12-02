@@ -1,12 +1,13 @@
 // src/services/AudioManager.ts
 
 import * as Tone from 'tone';
+import { playPluckedGuitarChord } from '../utils/pluckedGuitarChord';
+import { parseChord } from '../utils/chordMath';
 
 class AudioManager {
   private static instance: AudioManager;
 
   // 🎹 Ленивые поля (инициализация при первом обращении)
-  private _chordSynth: Tone.PolySynth | null = null;
   private _metronomeSynth: Tone.MembraneSynth | null = null;
   private _guitarSynth: Tone.PolySynth | null = null;
   private _bassSynth: Tone.MonoSynth | null = null;
@@ -45,6 +46,8 @@ class AudioManager {
   // 🔇 Защита от залипания mute-операции: кэшируем «хорошую» громкость до rampTo(-Infinity)
   private lastKnownMasterVolume: number = 0;
   private masterMuteTimer: number | null = null;
+  private backingTrackTimer: number | null = null;
+  private backingTrackGeneration = 0;
 
   private constructor() {
     // 🎛️ Инициализация EQ фильтров (на мастер-канале)
@@ -76,7 +79,7 @@ class AudioManager {
       guitar: new Tone.Volume(6), // +6 dB по умолчанию для гитары
       bass: new Tone.Volume(0),
       drums: new Tone.Volume(0),
-      chords: new Tone.Volume(-6), // Дефолтно приглушаем аккорды, но не слишком сильно
+      chords: new Tone.Volume(-9), // Уровень аккордовой подложки по умолчанию
     };
 
     // Подключаем все каналы в мастер-шину
@@ -139,16 +142,6 @@ class AudioManager {
   // ============================================
   // 🎹 ЛЕНИВЫЕ ГЕТТЕРЫ ДЛЯ СИНТЕЗАТОРОВ (Fallback)
   // ============================================
-  get chordSynth(): Tone.PolySynth {
-    if (!this._chordSynth) {
-      this._chordSynth = new Tone.PolySynth(Tone.Synth, {
-        oscillator: { type: 'triangle' as any },
-        envelope: { attack: 0.1, decay: 0.2, sustain: 0.7, release: 1.5 }
-      } as any).connect(this.channels.chords);
-    }
-    return this._chordSynth;
-  }
-
   get metronomeSynth(): Tone.MembraneSynth {
     if (!this._metronomeSynth) {
       this._metronomeSynth = new Tone.MembraneSynth({
@@ -276,6 +269,15 @@ class AudioManager {
     return Tone.getContext().rawContext as AudioContext;
   }
 
+  private trackOscillator(oscillator: OscillatorNode): void {
+    this.oscillators.push(oscillator);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      const index = this.oscillators.indexOf(oscillator);
+      if (index !== -1) this.oscillators.splice(index, 1);
+    };
+  }
+
   // ============================================
   // 📦 ЛЕНИВАЯ ИНИЦИАЛИЗАЦИЯ СЭМПЛЕРОВ (ИСПРАВЛЕНО)
   // ============================================
@@ -362,6 +364,23 @@ class AudioManager {
     }
   }
 
+  public playGuitarChord(notes: string[], duration: number, time?: number, velocity: number = 0.2): void {
+    try {
+      const oscillators = playPluckedGuitarChord({
+        context: this.getAudioContext(),
+        frequencies: notes.map(note => Tone.Frequency(note).toFrequency()),
+        startTime: time ?? Tone.now() + 0.05,
+        duration,
+        velocity,
+        strumDelay: 0.05,
+        connect: gain => Tone.connect(gain as any, this.channels.chords),
+      });
+      oscillators.forEach(oscillator => this.trackOscillator(oscillator));
+    } catch (error) {
+      console.error('Ошибка воспроизведения гитарного аккорда:', error);
+    }
+  }
+
   public playWebAudioGuitarNote(
     freq: number,
     duration: number,
@@ -373,25 +392,6 @@ class AudioManager {
     const time = startTime ?? Tone.now() + 0.05;
 
     try {
-      // ⚠️ FIX: раньше здесь создавался промежуточный destinationNode (GainNode)
-      // на КАЖДЫЙ вызов, подключался к this.channels.guitar и никогда не
-      // отключался — безусловная утечка на каждую ноту, сыгранную через
-      // фолбэк-путь (когда guitarSampler ещё не загружен). Убрали лишний узел:
-      // гейны нот подключаем напрямую к channels.guitar.
-      //
-      // Плюс: раньше this.oscillators чистился только вручную через stopAll(),
-      // который EarTrainer вообще не вызывает — осцилляторы копились в массиве
-      // навсегда и не собирались GC. Теперь каждый осциллятор сам вычищает
-      // себя из массива по событию onended.
-      const registerOsc = (osc: OscillatorNode) => {
-        this.oscillators.push(osc);
-        osc.onended = () => {
-          osc.disconnect();
-          const idx = this.oscillators.indexOf(osc);
-          if (idx !== -1) this.oscillators.splice(idx, 1);
-        };
-      };
-
       const osc1 = ctx.createOscillator();
       const gain1 = ctx.createGain();
       osc1.type = 'triangle';
@@ -403,7 +403,7 @@ class AudioManager {
       Tone.connect(gain1 as any, this.channels.guitar);
       osc1.start(time);
       osc1.stop(time + duration + 0.05);
-      registerOsc(osc1);
+      this.trackOscillator(osc1);
 
       const osc2 = ctx.createOscillator();
       const gain2 = ctx.createGain();
@@ -416,7 +416,7 @@ class AudioManager {
       Tone.connect(gain2 as any, this.channels.guitar);
       osc2.start(time);
       osc2.stop(time + duration * 0.8 + 0.05);
-      registerOsc(osc2);
+      this.trackOscillator(osc2);
 
       const osc3 = ctx.createOscillator();
       const gain3 = ctx.createGain();
@@ -429,7 +429,7 @@ class AudioManager {
       Tone.connect(gain3 as any, this.channels.guitar);
       osc3.start(time);
       osc3.stop(time + duration * 0.6 + 0.05);
-      registerOsc(osc3);
+      this.trackOscillator(osc3);
     } catch (err) {
       console.error('Ошибка воспроизведения гитарной ноты:', err);
     }
@@ -484,14 +484,78 @@ public playMetronome(time: Tone.Unit.Time, isAccent: boolean = false) {
     this.metronomeSynth.triggerAttackRelease(freq, 0.05, time, 0.5);
   }
 
+public async playBackingTrack(
+  progression: string[],
+  bpm: number,
+  options: { loop?: boolean; backingLevel?: number; onBarChange?: (bar: number) => void } = {},
+): Promise<void> {
+  if (progression.length === 0) throw new Error('Backing track needs at least one chord.');
+  if (!Number.isFinite(bpm) || bpm <= 0) throw new RangeError('Backing track BPM must be a positive number.');
+  const chords = progression.map(chord => this.getBackingChord(chord));
+  const loop = options.loop ?? true;
+  const backingLevel = Math.max(0, Math.min(1, options.backingLevel ?? 0.3));
+  const backingVelocity = backingLevel * 0.7;
+  const guitarVelocity = Math.min(1, backingLevel * 1.15);
+  this.stopBackingTrack();
+  const generation = this.backingTrackGeneration;
+  await Tone.start();
+  if (generation !== this.backingTrackGeneration) return;
+  const beatSeconds = 60 / bpm;
+  let bar = 0;
+  const playBar = () => {
+    if (generation !== this.backingTrackGeneration) return;
+    if (!loop && bar >= chords.length) {
+      this.backingTrackTimer = null;
+      return;
+    }
+
+    const chord = chords[bar % chords.length];
+    const startTime = Tone.now() + 0.03;
+    options.onBarChange?.(bar % chords.length);
+    const chordNotes = chord.intervals.map(interval => Tone.Frequency(`${chord.rootName}3`).transpose(interval).toNote());
+    this.playBassNote(`${chord.rootName}2`, `${beatSeconds * 1.8}s`, startTime, backingVelocity);
+    this.playBassNote(
+      Tone.Frequency(`${chord.rootName}2`).transpose(7).toNote(),
+      `${beatSeconds * 1.8}s`,
+      startTime + beatSeconds * 2,
+      backingVelocity,
+    );
+    for (const beat of [0, 2]) {
+      this.playGuitarChord(chordNotes, beatSeconds * 1.65, startTime + beatSeconds * beat, guitarVelocity);
+    }
+    for (let beat = 0; beat < 4; beat++) {
+      this.playMetronome(startTime + beat * beatSeconds, beat === 0);
+    }
+
+    bar++;
+    this.backingTrackTimer = window.setTimeout(playBar, beatSeconds * 4 * 1000);
+  };
+
+  playBar();
+}
+
+public stopBackingTrack(): void {
+  this.backingTrackGeneration++;
+  if (this.backingTrackTimer !== null) {
+    window.clearTimeout(this.backingTrackTimer);
+    this.backingTrackTimer = null;
+  }
+}
+
+private getBackingChord(chordName: string): { rootName: string; intervals: number[] } {
+  const chord = parseChord(chordName);
+  if (!chord) throw new Error(`Unsupported backing-track chord: ${chordName}`);
+  return { rootName: chord.rootName, intervals: chord.intervals };
+}
+
 // ============================================
   // ⏹ АВАРИЙНАЯ ОСТАНОВКА
   // ============================================
   public stopAll() {
+  this.stopBackingTrack();
     Tone.Transport.stop();
     Tone.Transport.cancel(0);
 
-    try { this.chordSynth.releaseAll(); } catch(_) {}
     try { this.guitarSynth.releaseAll(); } catch(_) {}
     try { this.bassSynth.triggerRelease(Tone.now()); } catch(_) {}
     try { this.stringsSynth.releaseAll(); } catch(_) {}
@@ -517,7 +581,7 @@ public playMetronome(time: Tone.Unit.Time, isAccent: boolean = false) {
       if (masterVol) {
         const restoreVol = this.lastKnownMasterVolume ?? 0; // 0 dB — дефолт в Tone
         masterVol.volume.rampTo(-Infinity, 0.01);
-        this.masterMuteTimer && clearTimeout(this.masterMuteTimer);
+        if (this.masterMuteTimer) clearTimeout(this.masterMuteTimer);
         this.masterMuteTimer = window.setTimeout(() => {
           try {
             masterVol.volume.rampTo(restoreVol, 0.05);

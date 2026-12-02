@@ -1,4 +1,5 @@
 // src/data/chordLibrary.ts
+import { getChordTypeDefinition } from './chordTypes';
 
 export interface ChordDefinition {
   name: string;
@@ -324,8 +325,12 @@ export const getChordWithFallback = (name: string): ChordDefinition => {
   // Определяем интервалы по суффиксу
   let intervals: number[] = [0, 4, 7];
   let quality: ChordDefinition['quality'] = 'major';
+  const registeredType = getChordTypeDefinition(suffix);
 
-  if (suffix === 'm' || suffix === 'min') {
+  if (registeredType) {
+    intervals = [...registeredType.intervals];
+    quality = registeredType.quality;
+  } else if (suffix === 'm' || suffix === 'min') {
     intervals = [0, 3, 7];
     quality = 'minor';
   } else if (suffix === 'm7' || suffix === 'min7') {

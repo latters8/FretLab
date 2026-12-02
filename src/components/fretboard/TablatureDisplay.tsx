@@ -60,6 +60,20 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
       '8n': { value: 0.5, flagCount: 1, label: 'eighth' },
       '16n': { value: 0.25, flagCount: 2, label: 'sixteenth' },
       '32n': { value: 0.125, flagCount: 3, label: 'thirtysecond' },
+      '1.': { value: 6, flagCount: 0, label: 'dotted-whole' },
+      '2.': { value: 3, flagCount: 0, label: 'dotted-half' },
+      '4.': { value: 1.5, flagCount: 0, label: 'dotted-quarter' },
+      '8.': { value: 0.75, flagCount: 1, label: 'dotted-eighth' },
+      '16.': { value: 0.375, flagCount: 2, label: 'dotted-sixteenth' },
+      '32.': { value: 0.1875, flagCount: 3, label: 'dotted-thirtysecond' },
+      'dotted-whole': { value: 6, flagCount: 0, label: 'dotted-whole' },
+      'dotted-half': { value: 3, flagCount: 0, label: 'dotted-half' },
+      'dotted-quarter': { value: 1.5, flagCount: 0, label: 'dotted-quarter' },
+      'dotted-eighth': { value: 0.75, flagCount: 1, label: 'dotted-eighth' },
+      'dotted-sixteenth': { value: 0.375, flagCount: 2, label: 'dotted-sixteenth' },
+      'dotted-thirtysecond': { value: 0.1875, flagCount: 3, label: 'dotted-thirtysecond' },
+      '8t': { value: 1 / 3, flagCount: 1, label: 'triplet-eighth' },
+      '16t': { value: 1 / 6, flagCount: 2, label: 'triplet-sixteenth' },
     };
     
     // Сначала ищем по нормализованному имени, потом по исходному
@@ -88,10 +102,24 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
       '4': '#6bcb77',
       'eighth': '#ffd93d',
       '8': '#ffd93d',
+      '8.': '#ffd93d',
+      '8t': '#ffd93d',
       'sixteenth': '#ff6b6b',
       '16': '#ff6b6b',
+      '16.': '#ff6b6b',
+      '16t': '#ff6b6b',
       'thirtysecond': '#ff4757',
       '32': '#ff4757',
+      '32.': '#ff4757',
+      'dotted-whole': '#9b59b6',
+      'dotted-half': '#4d96ff',
+      'dotted-quarter': '#6bcb77',
+      'dotted-eighth': '#ffd93d',
+      'dotted-sixteenth': '#ff6b6b',
+      'dotted-thirtysecond': '#ff4757',
+      '1.': '#9b59b6',
+      '2.': '#4d96ff',
+      '4.': '#6bcb77',
     };
     
     return colors[normalized] || colors[duration] || '#6bcb77';
@@ -245,7 +273,16 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
               )}
 
               {/* Фон цифры */}
-              <rect x={x - noteSize/2} y={y - noteSize/2} width={noteSize} height={noteSize} fill="#111216" rx="4" />
+              <rect
+                x={x - noteSize / 2}
+                y={y - noteSize / 2}
+                width={noteSize}
+                height={noteSize}
+                fill={isActive ? '#111216' : `${durationColor}20`}
+                stroke={durationColor}
+                strokeWidth={isActive ? 1.5 : 1}
+                rx="4"
+              />
 
               {/* Подсветка активной ноты */}
               {isActive && (
@@ -256,7 +293,7 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
               {showFretNumbers ? (
                 <text 
                   x={x} y={y + (compact ? 5 : 6)} 
-                  fill={isActive ? '#000' : (isLegato ? 'var(--accent)' : (note.technique !== 'none' && note.technique !== 'mute' ? durationColor : 'var(--text-primary)'))} 
+                  fill={isActive ? 'var(--bg-panel)' : (isLegato ? '#9be9bd' : (note.technique !== 'none' && note.technique !== 'mute' ? durationColor : '#f3f5f2'))}
                   fontSize={isActive ? "20" : "18"} 
                   fontWeight={900} 
                   fontFamily="monospace" 
@@ -265,32 +302,8 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
                   {isMuted ? '×' : note.fret}
                 </text>
               ) : (
-                <circle cx={x} cy={y} r={isAccent ? 6 : 4} fill={isActive ? "var(--accent)" : "var(--text-primary)"} />
+                <circle cx={x} cy={y} r={isAccent ? 6 : 4} fill={isActive ? "var(--accent)" : "#f3f5f2"} />
               )}
-
-              {/* Головка ноты (маленький кружок под цифрой) — УБРАН ПО ВАШЕЙ ПРОСЬБЕ */}
-              {/* {!isWhole && (
-                <circle
-                  cx={x}
-                  cy={y + 8}
-                  r={isFilled ? 4 : 5}
-                  fill={isFilled ? (isActive ? 'var(--accent)' : durationColor) : 'transparent'}
-                  stroke={isActive ? 'var(--accent)' : durationColor}
-                  strokeWidth={1.5}
-                  opacity={0.6}
-                />
-              )} */}
-
-              {/* Точка (увеличение длительности) — УБРАНА ПО ВАШЕЙ ПРОСЬБЕ */}
-              {/* {note.duration === 'dotted-half' || note.duration === 'dotted-quarter' && (
-                <circle
-                  cx={x + noteSize/2 + 4}
-                  cy={y + 8}
-                  r={2.5}
-                  fill={isActive ? 'var(--accent)' : durationColor}
-                  opacity={0.6}
-                />
-              )} */}
 
               {/* Техники */}
               {note.technique === 'vibrato' && (

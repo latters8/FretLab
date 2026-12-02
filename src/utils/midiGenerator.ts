@@ -194,6 +194,68 @@ export function exportChordsToMidi(
   return writer.buildFile() as Uint8Array;
 }
 
+export interface MidiBassEvent {
+  pitch: string;
+  beatStart: number;
+  durationBeats: number;
+  velocity?: number;
+}
+
+export interface MidiDrumEvent {
+  hit: 'kick' | 'snare' | 'hihat' | 'crash' | 'ride' | 'tom';
+  beatStart: number;
+  velocity?: number;
+}
+
+export function exportBassToMidi(
+  events: MidiBassEvent[],
+  bpm: number,
+): Uint8Array {
+  const track = new MidiWriter.Track();
+  track.addEvent(new (MidiWriter as any).ProgramChangeEvent({ instrument: 33 }));
+
+  events.forEach(event => {
+    track.addEvent(new MidiWriter.NoteEvent({
+      pitch: [event.pitch],
+      duration: '8',
+      startTick: Math.round(event.beatStart * TICKS_PER_QUARTER),
+      velocity: Math.round((event.velocity ?? 0.8) * 127),
+    }));
+  });
+
+  void bpm;
+  return new MidiWriter.Writer(track).buildFile() as Uint8Array;
+}
+
+const drumMidiNotes: Record<MidiDrumEvent['hit'], string> = {
+  kick: '36',
+  snare: '38',
+  hihat: '42',
+  crash: '49',
+  ride: '51',
+  tom: '45',
+};
+
+export function exportDrumsToMidi(
+  events: MidiDrumEvent[],
+  bpm: number,
+): Uint8Array {
+  const track = new MidiWriter.Track();
+  track.addEvent(new (MidiWriter as any).TrackNameEvent({ text: 'Drums' }));
+
+  events.forEach(event => {
+    track.addEvent(new MidiWriter.NoteEvent({
+      pitch: [drumMidiNotes[event.hit]],
+      duration: '16',
+      startTick: Math.round(event.beatStart * TICKS_PER_QUARTER),
+      velocity: Math.round((event.velocity ?? 0.8) * 127),
+    }));
+  });
+
+  void bpm;
+  return new MidiWriter.Writer(track).buildFile() as Uint8Array;
+}
+
 /**
  * Скачивание MIDI файла
  */

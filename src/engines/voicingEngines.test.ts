@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { CANONICAL_CHORD_TYPES } from '../data/chordTypes';
+import { assignFingering } from './FingeringEngine';
+import { generateVoicings } from './VoicingGenerator';
+import { getVoiceLeadingDistance, orderVoicingsByVoiceLeading } from './VoiceLeadingEngine';
+import { validateTensions } from './TensionEngine';
+
+describe('chord voicing engines', () => {
+  it('generates at least five canonical chord shapes in under 100 ms per type', () => {
+    expect(CANONICAL_CHORD_TYPES).toHaveLength(40);
+    const failures: string[] = [];
+
+    CANONICAL_CHORD_TYPES.forEach(type => {
+      const start = performance.now();
+      const voicings = generateVoicings(`C${type.suffix}`);
+      const elapsed = performance.now() - start;
+      if (voicings.length < 5 || elapsed >= 100) {
+        failures.push(`${type.id}: ${voicings.length} voicings in ${elapsed.toFixed(1)} ms`);
+      }
+    });
+
+    expect(failures).toEqual([]);
+  });
+
+  it('finds four playable C major seventh inversions and drop voicings', () => {
+    const voicings = generateVoicings('Cmaj7');
+    const inversions = voicings.filter(voicing => voicing.label.startsWith('Inversion'));
+    const drops = voicings.filter(voicing => voicing.family === 'drop');
+
+    expect(inversions).toHaveLength(4);
+    expect(inversions.map(voicing => voicing.bassNote).sort()).toEqual(['B', 'C', 'E', 'G']);
+    expect(drops.length).toBeGreaterThan(0);
+    expect(drops.every(voicing => voicing.notes.length <= 6 && voicing.fretSpan <= 5)).toBe(true);
+  });
+
+  it('creates alternative playable shapes on the requested string group and position', () => {
+    const voicings = generateVoicings({ root: 'C', type: 'maj7' }, { stringGroup: '5-4-3-2', position: 5 });
+
+    expect(voicings.length).toBeGreaterThan(0);
+    expect(voicings.every(voicing => voicing.stringGroup === '5-4-3-2' && voicing.position === 5)).toBe(true);
+  });
+
+  it('does not assign a barre across non-adjacent strings', () => {
+    const result = assignFingering([3, 3, 3, null, 3, null]);
+    expect(result.barre?.strings).toEqual([0, 1, 2]);
+  });
+
+  it('rejects incompatible tensions and accepts root-qualified chord names', () => {
+    expect(validateTensions('Cmaj7', ['11']).allowed).toEqual([]);
+    expect(validateTensions('maj7', ['9']).allowed).toEqual(['9']);
+  });
+
+  it('orders voicings by minimum pitch movement', () => {
+    const [first, second, third] = generateVoicings('Cmaj7');
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    expect(third).toBeDefined();
+
+    const expected = [second, third].sort((left, right) =>
+      getVoiceLeadingDistance(first, left) - getVoiceLeadingDistance(first, right),
+    )[0];
+    const ordered = orderVoicingsByVoiceLeading([third, second], first);
+
+    expect(ordered[0].id).toBe(expected.id);
+    expect(ordered[0].maxMovement).toBeGreaterThanOrEqual(0);
+  });
+});

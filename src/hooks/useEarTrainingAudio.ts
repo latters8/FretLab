@@ -39,6 +39,7 @@ const RECORD_MIME = 'audio/webm';
 
 export const useEarTrainingAudio = () => {
   const [isRecording, setIsRecording] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [detectedNotes, setDetectedNotes] = useState<DetectedNote[]>([]);
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
@@ -153,6 +154,7 @@ export const useEarTrainingAudio = () => {
 
   // --- Старт записи ---
   const startRecording = useCallback(async () => {
+    setError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: false },
@@ -210,6 +212,7 @@ export const useEarTrainingAudio = () => {
       rafIdRef.current = requestAnimationFrame(tick);
     } catch (err) {
       console.error('EarTraining microphone error:', err);
+      setError(err instanceof Error ? err.message : 'Unable to access the microphone.');
       alert('Разреши доступ к микрофону, чтобы записать и проанализировать ответ.');
     }
   }, [tick, recordedUrl]);
@@ -300,6 +303,7 @@ export const useEarTrainingAudio = () => {
 
   return {
     isRecording,
+    error,
     detectedNotes,
     recordedBlob,
     recordedUrl,

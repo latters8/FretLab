@@ -254,7 +254,7 @@ const KnobControl: React.FC<KnobProps> = ({ config }) => {
       window.removeEventListener('mouseup', handleEnd);
       window.removeEventListener('touchend', handleEnd);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Drag handlers intentionally follow dragging state only.
   }, [dragging]);
 
   return (

@@ -530,20 +530,18 @@ const PracticeDashboard: React.FC = () => {
   };
 
   return (
-    <div style={{ 
+    <div className="practice-dashboard" style={{
       background: 'var(--bg-root)', 
-      height: '100%', 
-      overflowY: 'auto', 
-      padding: '32px 40px',
+      padding: '24px 0',
       display: 'flex',
       flexDirection: 'column',
-      gap: '32px'
+      gap: '24px'
     }}>
       
       {/* ===== ЗАГОЛОВОК ===== */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: '28px', fontWeight: 900, color: 'var(--text-primary)' }}>
+          <h1 style={{ margin: 0, fontSize: '32px', fontWeight: 800, lineHeight: 1.2, color: 'var(--text-primary)' }}>
             🏋️ Practice Module
           </h1>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-muted)', fontSize: '14px' }}>
@@ -585,7 +583,7 @@ const PracticeDashboard: React.FC = () => {
         border: '1px solid var(--border-color)'
       }}>
         <div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
             Completed Exercises
           </div>
           <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--text-primary)' }}>
@@ -593,7 +591,7 @@ const PracticeDashboard: React.FC = () => {
           </div>
         </div>
         <div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
             Plan Progress
           </div>
           <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--text-primary)' }}>
@@ -601,7 +599,7 @@ const PracticeDashboard: React.FC = () => {
           </div>
         </div>
         <div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
             Current Focus
           </div>
           <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--accent)' }}>
@@ -609,7 +607,7 @@ const PracticeDashboard: React.FC = () => {
           </div>
         </div>
         <div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
             Practice Time
           </div>
           <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -672,7 +670,7 @@ const PracticeDashboard: React.FC = () => {
               onClick={() => handleStartExercise(nextExercise)}
               style={{
                 background: 'var(--accent)',
-                color: '#000',
+                color: 'var(--text-on-accent)',
                 border: 'none',
                 padding: '12px 32px',
                 borderRadius: '12px',
@@ -713,11 +711,11 @@ const PracticeDashboard: React.FC = () => {
                 }}
                 style={{
                   background: currentPlan.level === level ? 'var(--accent)' : 'var(--bg-secondary)',
-                  color: currentPlan.level === level ? '#000' : 'var(--text-muted)',
+                  color: currentPlan.level === level ? 'var(--text-on-accent)' : 'var(--text-muted)',
                   border: 'none',
                   padding: '4px 14px',
                   borderRadius: '12px',
-                  fontSize: '11px',
+                  fontSize: '12px',
                   fontWeight: 700,
                   cursor: 'pointer',
                   transition: '0.2s'
@@ -913,7 +911,7 @@ const PracticeDashboard: React.FC = () => {
                 style={{
                   flex: 1,
                   background: 'var(--accent)',
-                  color: '#000',
+                  color: 'var(--text-on-accent)',
                   border: 'none',
                   padding: '14px',
                   borderRadius: '12px',

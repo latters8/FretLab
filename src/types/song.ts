@@ -17,3 +17,79 @@ export interface SongBlueprint {
   time_signature: string; // Обычно "4/4"
   structure: SongSection[];
 }
+
+export type FretLabGenre =
+  | 'Rock'
+  | 'Hard Rock'
+  | 'Metal'
+  | 'Thrash Metal'
+  | 'Groove Metal'
+  | 'Blues'
+  | 'Blues Rock'
+  | 'Funk';
+
+export type TrackId = 'chords' | 'melody' | 'bass' | 'drums';
+
+export interface MusicBeatEvent {
+  track: TrackId;
+  beatStart: number;
+  durationBeats: number;
+  velocity: number;
+  timingOffsetBeats?: number;
+  locked?: boolean;
+}
+
+export interface ChordBeatEvent extends MusicBeatEvent {
+  track: 'chords';
+  chord: string;
+  notes: string[];
+  inversion?: number;
+}
+
+export interface MelodyBeatEvent extends MusicBeatEvent {
+  track: 'melody';
+  pitch: string;
+  string: number;
+  fret: number | null;
+  isRest: boolean;
+  articulation?: 'none' | 'slide' | 'hammer' | 'pull' | 'bend' | 'vibrato';
+  accent?: boolean;
+  duration?: string;
+}
+
+export interface BassBeatEvent extends MusicBeatEvent {
+  track: 'bass';
+  pitch: string;
+  technique?: 'root' | 'fifth' | 'passing' | 'syncopated' | 'pedal' | 'walking';
+}
+
+export type DrumHit = 'kick' | 'snare' | 'hihat' | 'crash' | 'ride' | 'tom';
+
+export interface DrumBeatEvent extends MusicBeatEvent {
+  track: 'drums';
+  hit: DrumHit;
+  ghost?: boolean;
+}
+
+export interface ArrangementSection {
+  name: 'Intro' | 'Verse' | 'Pre-Chorus' | 'Chorus' | 'Bridge' | 'Solo' | 'Outro';
+  startBar: number;
+  bars: number;
+  locked?: boolean;
+}
+
+export interface FretLabArrangement {
+  title: string;
+  genre: FretLabGenre;
+  key: string;
+  mode: string;
+  bpm: number;
+  timeSignature: { beats: number; noteValue: number };
+  bars: number;
+  seed: number;
+  sections: ArrangementSection[];
+  chords: ChordBeatEvent[];
+  melody: MelodyBeatEvent[];
+  bass: BassBeatEvent[];
+  drums: DrumBeatEvent[];
+}

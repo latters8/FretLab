@@ -1160,9 +1160,11 @@ export const generateSynchronizedSolo = (
   mode: string,
   timeSignature: { beats: number; noteValue: number },
   progressionChords: { name: string; notes: string[] }[],
-  _forceAllChords: boolean
+  _forceAllChords: boolean,
+  includeMelody = true,
+  requestedBars = 4,
 ): SyncSoloData => {
-  const bars = 4;
+  const bars = Math.max(1, Math.min(16, Math.floor(requestedBars)));
   const beatsPerBar = timeSignature.beats;
   const totalBeats = bars * beatsPerBar;
   
@@ -1221,6 +1223,10 @@ export const generateSynchronizedSolo = (
       beatStart: i * beatsPerBar,
       durationBeats: beatsPerBar
     });
+  }
+
+  if (!includeMelody) {
+    return { bars, totalBeats, chords, notes: [] };
   }
 
   const notes: SyncNote[] = [];

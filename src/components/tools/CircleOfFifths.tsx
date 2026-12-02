@@ -18,12 +18,7 @@ const CircleOfFifths: React.FC = () => {
 
   useEffect(() => {
     const handleResize = () => {
-      const w = window.innerWidth;
-      if (w <= 400) setSize(170);
-      else if (w <= 480) setSize(220);
-      else if (w <= 768) setSize(250);
-      else if (w <= 1024) setSize(220);
-      else setSize(220);
+      setSize(Math.max(180, Math.min(300, window.innerWidth - 40)));
     };
     handleResize();
     window.addEventListener('resize', handleResize);

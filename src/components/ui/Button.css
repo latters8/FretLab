@@ -70,7 +70,7 @@
 /* --- Variants --- */
 .fl-button--primary {
   background: var(--accent);
-  color: #000;
+  color: var(--text-on-accent);
   border-color: var(--accent);
 }
 
@@ -118,7 +118,7 @@
 /* --- Toggle/Active state (for "selected" button rows like time-sig picker) --- */
 .fl-button--active {
   background: var(--accent);
-  color: #000;
+  color: var(--text-on-accent);
   border-color: var(--accent);
 }
 

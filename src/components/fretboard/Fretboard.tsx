@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type React from 'react';
-import { useMusic } from '../../context/MusicContext';
+import { isMusicMode, MUSIC_MODES, useMusic } from '../../context/MusicContext';
 import { playNote } from '../../utils/audioEngine';
 import { Button } from '../ui/Button';
 import { useTranslation } from '../../context/LocaleContext';
+import { getScaleById, LEGACY_SCALE_IDS, SCALE_FAMILIES, SCALES } from '../../data/scales';
+import { getTargetNotes, type TargetNoteRole } from '../../engines/TargetNoteEngine';
+import PracticeMode from './PracticeMode';
 
 const TUNINGS: Record<string, string[]> = {
   'Standard E': ['E', 'A', 'D', 'G', 'B', 'E'],
@@ -22,19 +25,6 @@ const MATERIALS = {
 const ALL_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const STRING_GAUGES = [1.2, 1.8, 2.4, 3.2, 4.2, 5.4];
 const INTERVAL_MAP = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
-const MODE_LABELS: Record<string, string> = {
-  major: 'Major', minor: 'Minor', dorian: 'Dorian', phrygian: 'Phrygian',
-  lydian: 'Lydian', mixolydian: 'Mixolydian', aeolian: 'Aeolian', locrian: 'Locrian',
-  harmonic_minor: 'Harm. Minor', melodic_minor: 'Mel. Minor', pentatonic: 'Pentatonic', blues: 'Blues',
-  maj7_arp: 'Maj7 Arp.', min7_arp: 'Min7 Arp.', dom7_arp: 'Dom7 Arp.', dom9_arp: 'Dom9 Arp.', altered: 'Altered',
-};
-
-const MODE_LABELS_RU: Record<string, string> = {
-  major: 'Мажор', minor: 'Минор', dorian: 'Дорийский', phrygian: 'Фригийский',
-  lydian: 'Лидийский', mixolydian: 'Миксолидийский', aeolian: 'Эолийский', locrian: 'Локрийский',
-  harmonic_minor: 'Гарм. мин.', melodic_minor: 'Мел. мин.', pentatonic: 'Пентатоника', blues: 'Блюз',
-  maj7_arp: 'Бол. 7', min7_arp: 'Мин. 7', dom7_arp: 'Дом. 7', dom9_arp: 'Дом. 9', altered: 'Альтеред',
-};
 
 type DisplayMode = 'notes' | 'intervals' | 'caged' | 'clean';
 
@@ -48,20 +38,50 @@ const DISPLAY_MODES: { value: DisplayMode; label: string }[] = [
 const Fretboard: React.FC = () => {
   const { t, locale } = useTranslation();
   const { keyNote, mode, getScaleNotes, setKeyNote, setMode } = useMusic();
-  const modeLabels = locale === 'ru' ? MODE_LABELS_RU : MODE_LABELS;
-  const scaleNotes = getScaleNotes();
+  const [selectedScaleId, setSelectedScaleId] = useState<string>(() => LEGACY_SCALE_IDS[mode] ?? 'minor');
+  const [practiceScaleRoot, setPracticeScaleRoot] = useState(keyNote);
+  const [practiceOpen, setPracticeOpen] = useState(false);
+  const [activePracticeChord, setActivePracticeChord] = useState('Cmaj7');
+  const [targetPosition, setTargetPosition] = useState(5);
+  const [showPassingNotes, setShowPassingNotes] = useState(false);
+  const selectedScale = getScaleById(selectedScaleId);
+  const keyIndex = ALL_NOTES.indexOf(keyNote);
+  const selectedMode = MUSIC_MODES.find(option => option.value === selectedScaleId);
+  const scaleRootIndex = practiceOpen ? ALL_NOTES.indexOf(practiceScaleRoot) : keyIndex;
+  const scaleNotes = selectedMode?.group === 'arpeggio'
+    ? getScaleNotes()
+    : scaleRootIndex < 0
+      ? getScaleNotes()
+    : selectedScale.intervals.map(interval => ALL_NOTES[(scaleRootIndex + interval) % 12]);
+  const targetNoteMap = practiceOpen
+    ? new Map(getTargetNotes(activePracticeChord, selectedScaleId, 'weak', practiceScaleRoot)
+      .filter(target => target.role === 'root' || target.role === 'chordTone'
+        || (showPassingNotes && (target.role === 'tension' || target.role === 'passing')))
+      .map(target => [target.pitch, target.role]))
+    : null;
   const [tuningName, setTuningName] = useState<string>('Standard E');
   const [material, setMaterial] = useState<keyof typeof MATERIALS>('glass');
   const [fretColor, setFretColor] = useState<'dark' | 'light'>('dark');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('notes');
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [hoveredNote, setHoveredNote] = useState<string | null>(null);
+  const fretboardScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 768);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+  useEffect(() => {
+    const container = fretboardScrollRef.current;
+    if (!practiceOpen || !container) return;
+    const fretWidth = (container.scrollWidth - 40) / 25;
+    const positionCenter = 40 + (targetPosition + 2) * fretWidth;
+    container.scrollTo({
+      left: Math.max(0, positionCenter - container.clientWidth / 2),
+      behavior: 'smooth',
+    });
+  }, [practiceOpen, targetPosition]);
 
   const strings = TUNINGS[tuningName].slice().reverse();
   const frets = Array.from({ length: 25 }, (_, i) => i);
@@ -71,27 +91,69 @@ const Fretboard: React.FC = () => {
   const currentFretColor = fretColor === 'dark' ? currentMat.fretDark : currentMat.fretLight;
 const isCyberpunk = material === 'glass' && fretColor === 'light';
 
-const getNoteAtFret = (openNote: string, fret: number) =>
+  useEffect(() => {
+    const currentMode = MUSIC_MODES.find(option => option.value === mode);
+    setSelectedScaleId(currentMode?.group === 'arpeggio' ? mode : LEGACY_SCALE_IDS[mode] ?? 'minor');
+  }, [mode]);
+  useEffect(() => setPracticeScaleRoot(keyNote), [keyNote]);
+
+  const handleScaleChange = (scaleId: string, root: string = keyNote) => {
+    setSelectedScaleId(scaleId);
+    setPracticeScaleRoot(root);
+    if (isMusicMode(scaleId)) {
+      setMode(scaleId);
+      return;
+    }
+    const legacyMode = Object.keys(LEGACY_SCALE_IDS).find(id =>
+      LEGACY_SCALE_IDS[id] === scaleId && isMusicMode(id),
+    );
+    if (legacyMode && isMusicMode(legacyMode)) setMode(legacyMode);
+  };
+
+  const getTargetColor = (role: TargetNoteRole): string => {
+    switch (role) {
+      case 'root': return '#58a6ff';
+      case 'chordTone': return '#5ed58b';
+      case 'tension': return '#f4c95d';
+      case 'passing': return '#a8afb9';
+      case 'outside': return '#626a75';
+    }
+  };
+
+  const getNoteAtFret = (openNote: string, fret: number) =>
     ALL_NOTES[(ALL_NOTES.indexOf(openNote) + fret) % 12];
 
   const handleNoteClick = (note: string) => {
     playNote(note, 0.8, 0.35);
   };
 
-  const getFretLabel = (note: string, noteIdx: number): string => {
+  const getFretLabel = (note: string): string => {
     if (displayMode === 'notes') return note;
     if (displayMode === 'intervals') {
-      const diff = (ALL_NOTES.indexOf(note) - ALL_NOTES.indexOf(keyNote) + 12) % 12;
+      const intervalRoot = practiceOpen ? practiceScaleRoot : keyNote;
+      const diff = (ALL_NOTES.indexOf(note) - ALL_NOTES.indexOf(intervalRoot) + 12) % 12;
       return INTERVAL_MAP[diff];
     }
     if (displayMode === 'caged') return note;
     return '';
   };
 
-  const getFretStyle = (note: string, noteIdx: number): React.CSSProperties => {
-    const isRoot = note === keyNote;
-    const noteAlpha = material === 'maple' ? '1' : '0.75';
+  const getFretStyle = (note: string): React.CSSProperties => {
+    const targetRole = targetNoteMap?.get(note);
+    const isRoot = practiceOpen ? targetRole === 'root' : note === keyNote;
+    const noteAlpha = '1';
     const base = { width: '24px', height: '24px', fontSize: '11px', fontWeight: '900' };
+
+    if (targetRole) {
+      return {
+        ...base,
+        borderRadius: targetRole === 'chordTone' ? '4px' : '50%',
+        background: getTargetColor(targetRole),
+        color: targetRole === 'outside' ? '#fff' : '#101216',
+        border: targetRole === 'tension' ? '2px dashed #7b5d10' : targetRole === 'passing' ? '1px solid #48505a' : '1px solid rgba(0,0,0,0.28)',
+        boxShadow: targetRole === 'root' ? '0 0 8px rgba(88,166,255,0.6)' : '0 2px 4px rgba(0,0,0,0.35)',
+      };
+    }
 
     if (displayMode === 'notes' || displayMode === 'intervals') {
       return {
@@ -116,7 +178,7 @@ const getNoteAtFret = (openNote: string, fret: number) =>
       return {
         ...base,
         borderRadius: '4px',
-        background: isMaple ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.14)',
+        background: isMaple ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.32)',
         border: `1px solid ${isMaple ? '#5c4314' : 'rgba(255,255,255,0.4)'}`,
         color: isMaple ? '#5c4314' : 'var(--text-primary)',
       };
@@ -150,6 +212,15 @@ padding: isMobile ? '12px' : '16px',
         <span className="fl-section-label" style={{ color: 'var(--accent)', fontSize: '13px', letterSpacing: '1px' }}>
           {t.fretboard.title}
         </span>
+        <Button
+          variant={practiceOpen ? 'secondary' : 'ghost'}
+          active={practiceOpen}
+          size="sm"
+          onClick={() => setPracticeOpen(value => !value)}
+          aria-pressed={practiceOpen}
+        >
+          {practiceOpen ? (locale === 'ru' ? 'Закрыть практику' : 'Close practice') : (locale === 'ru' ? 'Практика · Импровизация' : 'Practice · Improvise')}
+        </Button>
       </div>
 
       {/* ── Controls row (single row on desktop) ── */}
@@ -166,24 +237,21 @@ padding: isMobile ? '12px' : '16px',
           </select>
 
           <select
-            value={mode}
-            onChange={(e) => setMode(e.target.value as any)}
+            value={selectedScaleId}
+            onChange={(e) => handleScaleChange(e.target.value)}
             className="fl-select"
             style={{ maxWidth: isMobile ? '120px' : '160px' }}
-            aria-label={t.fretboard.mode}
+            aria-label={locale === 'ru' ? 'Гамма' : 'Scale'}
           >
-            <optgroup label="Гаммы">
-              {['major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian', 'locrian', 'harmonic_minor', 'melodic_minor', 'pentatonic', 'blues'].map(m => (
-                <option key={m} value={m}>{modeLabels[m]}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Арпеджио">
-              <option value="maj7_arp">Maj7 Arp.</option>
-              <option value="min7_arp">Min7 Arp.</option>
-              <option value="dom7_arp">Dom7 Arp.</option>
-              <option value="dom9_arp">Dom9 Arp.</option>
-              <option value="altered">Altered</option>
-            </optgroup>
+            {SCALE_FAMILIES.map(family => (
+              <optgroup key={family.id} label={locale === 'ru' ? family.ru : family.en}>
+                {SCALES.filter(scale => scale.family === family.id).map(scale => (
+                  <option key={scale.id} value={scale.id} title={`${scale.commonUse} · Level ${scale.difficulty}/5`}>
+                    {scale.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
 
           {/* Display mode toggle */}
@@ -235,8 +303,22 @@ padding: isMobile ? '12px' : '16px',
         </div>
       </div>
 
+      {practiceOpen && (
+        <PracticeMode
+          keyNote={keyNote}
+          scaleId={selectedScaleId}
+          locale={locale}
+          onScaleChange={handleScaleChange}
+          onChordChange={setActivePracticeChord}
+          targetPosition={targetPosition}
+          showPassingNotes={showPassingNotes}
+          onTargetPositionChange={setTargetPosition}
+          onShowPassingNotesChange={setShowPassingNotes}
+        />
+      )}
+
       {/* ── Fretboard grid ── */}
-      <div style={{ overflowX: 'auto', overflowY: 'hidden', WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}>
+      <div ref={fretboardScrollRef} style={{ overflowX: 'auto', overflowY: 'hidden', WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}>
         <div style={{ minWidth: isMobile ? '600px' : '800px' }}>
 
           {/* Fret numbers top */}
@@ -331,9 +413,13 @@ padding: isMobile ? '12px' : '16px',
                   {frets.map(fret => {
                     const note = getNoteAtFret(openNote, fret);
                     const isInScale = scaleNotes.includes(note);
-                    const isRoot = note === keyNote;
-                    const label = getFretLabel(note, stringIdx);
-                    const fretStyle = getFretStyle(note, stringIdx);
+                    const targetRole = targetNoteMap?.get(note);
+                    const isVisible = targetNoteMap
+                      ? targetRole !== undefined && fret >= targetPosition && fret <= targetPosition + 4
+                      : isInScale;
+                    const isRoot = practiceOpen ? targetRole === 'root' : note === keyNote;
+                    const label = getFretLabel(note);
+                    const fretStyle = getFretStyle(note);
                     const isHovered = hoveredNote === `${note}-${stringIdx}-${fret}`;
 
                     return (
@@ -343,12 +429,12 @@ padding: isMobile ? '12px' : '16px',
                         onMouseEnter={() => setHoveredNote(`${note}-${stringIdx}-${fret}`)}
                         onMouseLeave={() => setHoveredNote(null)}
                       >
-                        {isInScale && (
+                        {isVisible && (
                           <button
                             type="button"
                             onClick={() => handleNoteClick(note)}
-                            aria-label={`${note}${isRoot ? ` ${t.fretboard.tonic}` : ''}`}
-                            title={`${note}${isRoot ? ` ${t.fretboard.tonic}` : ''}`}
+                            aria-label={`${note}${isRoot ? ` ${t.fretboard.tonic}` : ''}${targetRole ? `, ${locale === 'ru' ? 'роль' : 'role'}: ${targetRole}` : ''}`}
+                            title={`${note}${targetRole ? ` · ${targetRole}` : ''}`}
                             style={{
                               display: 'flex', alignItems: 'center', justifyContent: 'center',
                               border: 'none', cursor: 'pointer',

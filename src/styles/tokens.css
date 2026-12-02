@@ -1,10 +1,25 @@
 /* ============================================================
    FRETLAB DESIGN TOKENS
    Single source of truth for spacing, type, radii, color helpers,
-   transitions, and z-index. Keep in sync with :root in index.css.
+   transitions, and z-index.
    ============================================================ */
 
 :root {
+  color-scheme: dark;
+  --bg-root: #0c0e0f;
+  --bg-panel: #181b1d;
+  --bg-primary: #141719;
+  --bg-secondary: #202426;
+  --bg-hover: #2b3032;
+  --text-primary: #f1f3f2;
+  --text-secondary: #b6bfbb;
+  --text-muted: #89938e;
+  --border-color: #333a3c;
+  --accent: #b7e66f;
+  --accent-blue: #8db9dc;
+  --text-on-accent: #182015;
+  --radius: 12px;
+
   /* --- Spacing scale (4px base) --- */
   --space-1: 4px;
   --space-2: 8px;
@@ -20,29 +35,33 @@
 
   /* --- Radius --- */
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
   --radius-full: 9999px;
 
   /* --- Typography --- */
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
-  --text-xs: 10px;
-  --text-sm: 12px;
-  --text-base: 14px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
   --text-md: 16px;
-  --text-lg: 18px;
-  --text-xl: 22px;
-  --text-2xl: 28px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-3xl: 40px;
+  --page-gutter: clamp(20px, 4vw, 56px);
+  --panel-padding: 24px;
+  --control-height: 44px;
 
   --leading-tight: 1.2;
   --leading-normal: 1.5;
   --leading-relaxed: 1.7;
 
   --weight-regular: 400;
-  --weight-medium: 600;
+  --weight-medium: 500;
   --weight-bold: 700;
   --weight-black: 900;
 
@@ -52,29 +71,29 @@
   --transition-slow: 300ms ease;
 
   /* --- Semantic accent (alpha-baked variants) --- */
-  --color-accent-soft: rgba(0, 255, 157, 0.08);
-  --color-accent-softer: rgba(0, 255, 157, 0.04);
-  --color-accent-strong: rgba(0, 255, 157, 0.18);
-  --color-accent-border: rgba(0, 255, 157, 0.2);
-  --color-accent-glow: rgba(0, 255, 157, 0.3);
-  --color-accent-hover: #00e08a;
-  --color-accent-focus: rgba(0, 255, 157, 0.55);
+  --color-accent-soft: rgba(183, 230, 111, 0.12);
+  --color-accent-softer: rgba(183, 230, 111, 0.06);
+  --color-accent-strong: rgba(183, 230, 111, 0.2);
+  --color-accent-border: rgba(183, 230, 111, 0.28);
+  --color-accent-glow: rgba(183, 230, 111, 0.14);
+  --color-accent-hover: #c7f082;
+  --color-accent-focus: rgba(183, 230, 111, 0.48);
 
   /* --- Danger / Warning --- */
-  --color-danger: #ff4444;
-  --color-danger-hover: #ff5a5a;
-  --color-danger-glow: rgba(255, 68, 68, 0.3);
-  --color-danger-soft: rgba(255, 68, 68, 0.1);
+  --color-danger: #c34242;
+  --color-danger-hover: #a93434;
+  --color-danger-glow: rgba(195, 66, 66, 0.2);
+  --color-danger-soft: rgba(195, 66, 66, 0.1);
 
   /* --- Surface (translucent overlays used on dark backgrounds) --- */
-  --color-surface-1: rgba(255, 255, 255, 0.03);
+  --color-surface-1: rgba(255, 255, 255, 0.025);
   --color-surface-2: rgba(255, 255, 255, 0.04);
   --color-surface-3: rgba(255, 255, 255, 0.06);
   --color-surface-4: rgba(255, 255, 255, 0.08);
-  --color-surface-hover: rgba(255, 255, 255, 0.05);
+  --color-surface-hover: rgba(255, 255, 255, 0.045);
 
   /* --- Focus ring (global) --- */
-  --focus-ring: 0 0 0 2px var(--bg-root), 0 0 0 4px var(--color-accent-focus);
+  --focus-ring: 0 0 0 2px var(--bg-panel), 0 0 0 4px var(--color-accent-focus);
 
   /* --- Z-index scale (centralized to stop the .nav = 50, .tooltip = 1000 mess) --- */
   --z-base: 0;
@@ -90,11 +109,38 @@
   --touch-target-min: 44px;
 
   /* --- Shadow --- */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.45);
   --shadow-glow-accent: 0 0 20px var(--color-accent-glow);
   --shadow-glow-danger: 0 0 20px var(--color-danger-glow);
+}
+
+body[data-theme="nebula"] {
+  color-scheme: dark;
+  --bg-root: #0d1318; --bg-panel: #151f27; --bg-primary: #121b22; --bg-secondary: #1c2931; --bg-hover: #263640;
+  --text-primary: #eef4f7; --text-secondary: #b6c8d0; --text-muted: #8299a5; --border-color: #30414c;
+  --accent: #64c8c0; --accent-blue: #7bb6dc; --text-on-accent: #102323; --color-accent-hover: #83d8d1; --color-accent-focus: rgba(100, 200, 192, 0.48);
+  --color-accent-soft: rgba(100, 200, 192, 0.12); --color-accent-softer: rgba(100, 200, 192, 0.06); --color-accent-border: rgba(100, 200, 192, 0.24);
+  --color-surface-1: rgba(255, 255, 255, 0.025); --color-surface-2: rgba(255, 255, 255, 0.04); --color-surface-3: rgba(255, 255, 255, 0.06); --color-surface-4: rgba(255, 255, 255, 0.08); --color-surface-hover: rgba(255, 255, 255, 0.04);
+}
+
+body[data-theme="titanium"] {
+  color-scheme: dark;
+  --bg-root: #131413; --bg-panel: #1d201d; --bg-primary: #191c19; --bg-secondary: #272b27; --bg-hover: #343a34;
+  --text-primary: #f4f3ef; --text-secondary: #c7c7bd; --text-muted: #92958d; --border-color: #3b4140;
+  --accent: #d8b15f; --accent-blue: #bf8754; --text-on-accent: #211a0d; --color-accent-hover: #e6c77e; --color-accent-focus: rgba(216, 177, 95, 0.48);
+  --color-accent-soft: rgba(216, 177, 95, 0.12); --color-accent-softer: rgba(216, 177, 95, 0.06); --color-accent-border: rgba(216, 177, 95, 0.24);
+  --color-surface-1: rgba(255, 255, 255, 0.025); --color-surface-2: rgba(255, 255, 255, 0.04); --color-surface-3: rgba(255, 255, 255, 0.06); --color-surface-4: rgba(255, 255, 255, 0.08); --color-surface-hover: rgba(255, 255, 255, 0.04);
+}
+
+body[data-theme="crimson"] {
+  color-scheme: dark;
+  --bg-root: #171315; --bg-panel: #231d20; --bg-primary: #201a1d; --bg-secondary: #2e2529; --bg-hover: #3a2d32;
+  --text-primary: #f7f0ef; --text-secondary: #d5c1c1; --text-muted: #9e8586; --border-color: #493839;
+  --accent: #d87676; --accent-blue: #c7748d; --text-on-accent: #281416; --color-accent-hover: #e58b8b; --color-accent-focus: rgba(216, 118, 118, 0.48);
+  --color-accent-soft: rgba(216, 118, 118, 0.12); --color-accent-softer: rgba(216, 118, 118, 0.06); --color-accent-border: rgba(216, 118, 118, 0.24);
+  --color-surface-1: rgba(255, 255, 255, 0.025); --color-surface-2: rgba(255, 255, 255, 0.04); --color-surface-3: rgba(255, 255, 255, 0.06); --color-surface-4: rgba(255, 255, 255, 0.08); --color-surface-hover: rgba(255, 255, 255, 0.04);
 }
 
 /* ============================================================
@@ -145,7 +191,7 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23777' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 8px center;
-  min-height: 32px;
+  min-height: var(--control-height);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
@@ -171,6 +217,7 @@
   outline: none;
   width: 100%;
   min-width: 120px;
+  min-height: var(--control-height);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 

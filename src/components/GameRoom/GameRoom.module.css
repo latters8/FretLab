@@ -4,17 +4,17 @@
 
 /* ---- CSS Variables (override in FretLab theme) ---- */
 .gameRoom {
-  --gr-bg: #0f0f1a;
-  --gr-bg-panel: #16162a;
-  --gr-bg-card: #1a1a2e;
-  --gr-bg-hover: #222240;
-  --gr-border: #2a2a4a;
-  --gr-border-hover: #3a3a6a;
-  --gr-text: #e0e0ff;
-  --gr-text-dim: #8888aa;
-  --gr-text-muted: #555577;
-  --gr-accent: #00FF9D;
-  --gr-accent-glow: rgba(0, 255, 157, 0.15);
+  --gr-bg: transparent;
+  --gr-bg-panel: var(--bg-panel);
+  --gr-bg-card: var(--bg-panel);
+  --gr-bg-hover: var(--bg-secondary);
+  --gr-border: var(--border-color);
+  --gr-border-hover: var(--accent);
+  --gr-text: var(--text-primary);
+  --gr-text-dim: var(--text-secondary);
+  --gr-text-muted: var(--text-muted);
+  --gr-accent: var(--accent);
+  --gr-accent-glow: var(--color-accent-glow);
   --gr-shooter: #e94560;
   --gr-racing: #f9a825;
   --gr-battle: #ff6b35;
@@ -27,15 +27,15 @@
   --gr-radius: 12px;
   --gr-radius-sm: 8px;
   --gr-transition: all 0.2s ease;
-  --gr-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --gr-font: var(--font-sans);
   --gr-font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 
   width: 100%;
-  min-height: 100vh;
+  min-height: 0;
   background: var(--gr-bg);
   color: var(--gr-text);
   font-family: var(--gr-font);
-  padding: 24px;
+  padding: 0;
   box-sizing: border-box;
 }
 
@@ -49,13 +49,10 @@
 }
 
 .grHeader h1 {
-  font-size: 32px;
+  font-size: clamp(26px, 3vw, 36px);
   font-weight: 800;
   margin: 0 0 8px 0;
-  background: linear-gradient(135deg, var(--gr-accent) 0%, #00b8ff 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--gr-text);
   letter-spacing: -0.5px;
 }
 
@@ -79,13 +76,13 @@
 
 .grSectionBtn {
   font-family: var(--gr-font);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   padding: 10px 16px;
   background: var(--gr-bg-card);
   color: var(--gr-text-dim);
   border: 1px solid var(--gr-border);
-  border-radius: 24px;
+  border-radius: 12px;
   cursor: pointer;
   transition: var(--gr-transition);
   display: flex;
@@ -104,7 +101,7 @@
 
 .grSectionBtn.active {
   background: var(--gr-accent);
-  color: #000;
+  color: var(--text-on-accent);
   border-color: var(--gr-accent);
   box-shadow: 0 0 20px var(--gr-accent-glow);
 }
@@ -187,7 +184,7 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  min-height: 180px;
+  min-height: 200px;
 }
 
 .grCard::before {
@@ -207,7 +204,7 @@
   background: var(--gr-bg-hover);
   border-color: var(--gr-border-hover);
   transform: translateY(-3px);
-  box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  box-shadow: var(--shadow-md);
 }
 
 .grCard:hover::before,

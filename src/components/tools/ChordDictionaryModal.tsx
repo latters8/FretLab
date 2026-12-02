@@ -1,6 +1,7 @@
 // src/components/tools/ChordDictionaryModal.tsx
 
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { CHORD_DB, generateFallbackVoicing, type Voicing } from '../../services/ChordDatabase';
 
 interface ModalProps {
@@ -94,7 +95,7 @@ const ChordDictionaryModal: React.FC<ModalProps> = ({ chord, highlightVoicing, o
     );
   };
 
-  return (
+  return createPortal(
     <div 
       style={{ 
         position: 'fixed', 
@@ -107,7 +108,7 @@ const ChordDictionaryModal: React.FC<ModalProps> = ({ chord, highlightVoicing, o
         display: 'flex', 
         alignItems: 'center', 
         justifyContent: 'center', 
-        zIndex: 9999 
+        zIndex: 'var(--z-modal)'
       }} 
       onClick={onClose}
     >
@@ -221,7 +222,8 @@ const ChordDictionaryModal: React.FC<ModalProps> = ({ chord, highlightVoicing, o
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

@@ -9,6 +9,29 @@ import type { ReactNode } from 'react';
 
 export type Mode = 'major' | 'minor' | 'harmonic_minor' | 'melodic_minor' | 'pentatonic' | 'blues' | 'aeolian' | 'dorian' | 'phrygian' | 'lydian' | 'mixolydian' | 'locrian' | 'maj7_arp' | 'min7_arp' | 'dom7_arp' | 'dom9_arp' | 'altered';
 
+export const MUSIC_MODES: readonly { value: Mode; en: string; ru: string; group: 'scale' | 'arpeggio' }[] = [
+  { value: 'major', en: 'Major', ru: 'Мажор', group: 'scale' },
+  { value: 'minor', en: 'Minor', ru: 'Минор', group: 'scale' },
+  { value: 'dorian', en: 'Dorian', ru: 'Дорийский', group: 'scale' },
+  { value: 'phrygian', en: 'Phrygian', ru: 'Фригийский', group: 'scale' },
+  { value: 'lydian', en: 'Lydian', ru: 'Лидийский', group: 'scale' },
+  { value: 'mixolydian', en: 'Mixolydian', ru: 'Миксолидийский', group: 'scale' },
+  { value: 'aeolian', en: 'Aeolian', ru: 'Эолийский', group: 'scale' },
+  { value: 'locrian', en: 'Locrian', ru: 'Локрийский', group: 'scale' },
+  { value: 'harmonic_minor', en: 'Harm. Minor', ru: 'Гарм. мин.', group: 'scale' },
+  { value: 'melodic_minor', en: 'Mel. Minor', ru: 'Мел. мин.', group: 'scale' },
+  { value: 'pentatonic', en: 'Pentatonic', ru: 'Пентатоника', group: 'scale' },
+  { value: 'blues', en: 'Blues', ru: 'Блюз', group: 'scale' },
+  { value: 'maj7_arp', en: 'Maj7 Arp.', ru: 'Бол. 7', group: 'arpeggio' },
+  { value: 'min7_arp', en: 'Min7 Arp.', ru: 'Мин. 7', group: 'arpeggio' },
+  { value: 'dom7_arp', en: 'Dom7 Arp.', ru: 'Дом. 7', group: 'arpeggio' },
+  { value: 'dom9_arp', en: 'Dom9 Arp.', ru: 'Дом. 9', group: 'arpeggio' },
+  { value: 'altered', en: 'Altered', ru: 'Альтеред', group: 'arpeggio' },
+];
+
+export const isMusicMode = (value: string): value is Mode =>
+  MUSIC_MODES.some(option => option.value === value);
+
 export interface DiatonicChord {
   baseRoman: string;
   triad: string;

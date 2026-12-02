@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type React from 'react';
 import { audioManager } from '../../services/AudioManager';
 import { useTranslation } from '../../context/LocaleContext';
+import { Button } from '../ui/Button';
 
 // ============================================
 // 🎛️ ТИПЫ
@@ -24,7 +25,7 @@ interface EQState {
 // ============================================
 
 const CHANNEL_CONFIG: { key: string; label: string; color: string; defaultDb: number }[] = [
-  { key: 'chords',  label: 'CHORDS',  color: '#00bcd4', defaultDb: -6 },
+  { key: 'chords',  label: 'CHORDS',  color: '#00bcd4', defaultDb: -9 },
   { key: 'guitar',  label: 'GUITAR',  color: '#00FF9D', defaultDb: 6 },
   { key: 'bass',    label: 'BASS',    color: '#ff9800', defaultDb: 0 },
   { key: 'drums',   label: 'DRUMS',   color: '#e94560', defaultDb: 0 },
@@ -38,7 +39,7 @@ const EQ_BANDS: { key: 'low' | 'mid' | 'high'; label: string; freq: string; colo
 ];
 
 const DEFAULT_CHANNELS: Record<string, ChannelState> = {
-  chords: { volume: -6, mute: false, solo: false },
+  chords: { volume: -9, mute: false, solo: false },
   guitar: { volume: 6, mute: false, solo: false },
   bass: { volume: 0, mute: false, solo: false },
   drums: { volume: 0, mute: false, solo: false },
@@ -294,42 +295,28 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
 
               {/* M / S buttons — крупнее */}
               <div style={{ display: 'flex', gap: '3px', width: '100%' }}>
-                <button
+                <Button
+                  variant={state.mute ? 'danger' : 'secondary'}
+                  size="sm"
                   onClick={() => handleMuteToggle(ch.key)}
-                  style={{
-                    flex: 1,
-                    padding: '4px 0',
-                    fontSize: '9px',
-                    fontWeight: 900,
-                    border: 'none',
-                    borderRadius: '4px',
-                    cursor: 'pointer',
-                    background: state.mute ? ch.color : 'rgba(255,255,255,0.06)',
-                    color: state.mute ? '#000' : 'rgba(255,255,255,0.3)',
-                    transition: '0.15s',
-                    letterSpacing: '0.5px',
-                  }}
+                  aria-label={`${t.studioMixer.mute} ${ch.label}`}
+                  aria-pressed={state.mute}
+                  title={`${t.studioMixer.mute} ${ch.label}`}
+                  style={{ flex: '1 1 0', minWidth: 0, padding: '6px 4px' }}
                 >
                   M
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant={state.solo ? 'primary' : 'secondary'}
+                  size="sm"
                   onClick={() => handleSoloToggle(ch.key)}
-                  style={{
-                    flex: 1,
-                    padding: '4px 0',
-                    fontSize: '9px',
-                    fontWeight: 900,
-                    border: 'none',
-                    borderRadius: '4px',
-                    cursor: 'pointer',
-                    background: state.solo ? '#ffd93d' : 'rgba(255,255,255,0.06)',
-                    color: state.solo ? '#000' : 'rgba(255,255,255,0.3)',
-                    transition: '0.15s',
-                    letterSpacing: '0.5px',
-                  }}
+                  aria-label={`${t.studioMixer.solo} ${ch.label}`}
+                  aria-pressed={state.solo}
+                  title={`${t.studioMixer.solo} ${ch.label}`}
+                  style={{ flex: '1 1 0', minWidth: 0, padding: '6px 4px' }}
                 >
                   S
-                </button>
+                </Button>
               </div>
             </div>
           );

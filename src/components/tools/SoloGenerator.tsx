@@ -8,7 +8,6 @@ import { generateTips, type Tip } from '../../utils/tipsGenerator';
 import TablatureDisplay from '../fretboard/TablatureDisplay';
 import AnimatedTipBlock from '../tips/AnimatedTipBlock';
 import StudioMixer from './StudioMixer';
-import RecordingAnalyzer from './RecordingAnalyzer';
 import PhraseSuggestionOverlay from './PhraseSuggestionOverlay';
 import { Button } from '../ui/Button';
 import { useTranslation } from '../../context/LocaleContext';
@@ -21,8 +20,68 @@ import {
   type DrumPattern,
   PatternGenerator
 } from '../../utils/drumPatterns';
+import {
+  downloadMidiFile,
+  exportBassToMidi,
+  exportChordsToMidi,
+  exportDrumsToMidi,
+  exportSoloToMidi,
+} from '../../utils/browserMidi';
+import type { DrumBeatEvent, FretLabArrangement, FretLabGenre } from '../../types/song';
+import {
+  generateProgressionIndices,
+  type MelodyRhythm,
+} from '../../music/generators';
+import { getStyleRule } from '../../music/styleRules';
+import { generateArrangement, regenerateBar, regeneratePhrase } from '../../engines/ArrangementCoordinator';
+import { parseChord } from '../../utils/chordMath';
 
 const ALL_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+function createVariationSeed(previousSeed?: number): number {
+  const seed = Math.floor(Math.random() * 999) + 1;
+  return seed === previousSeed ? (seed % 999) + 1 : seed;
+}
+
+function createArrangementDrumPattern(
+  events: DrumBeatEvent[],
+  beatsPerBar: number,
+  genre: FretLabGenre,
+): DrumPattern {
+  const length = 16;
+  const kick = Array<number>(length).fill(0);
+  const snare = Array<number>(length).fill(0);
+  const hihat = Array<number>(length).fill(0);
+  const ride = Array<number>(length).fill(0);
+  const crash = Array<number>(length).fill(0);
+  const tom = Array<number>(length).fill(0);
+  const lanes: Record<DrumBeatEvent['hit'], number[]> = { kick, snare, hihat, ride, crash, tom };
+
+  events.forEach(event => {
+    if (event.beatStart >= beatsPerBar) return;
+    const step = Math.min(length - 1, Math.round((event.beatStart / beatsPerBar) * length));
+    lanes[event.hit][step] = Math.max(lanes[event.hit][step], event.ghost ? 0.5 : 1);
+  });
+
+  return {
+    kick,
+    snare,
+    hihat,
+    ride,
+    crash,
+    tom,
+    name: `${genre} generated`,
+    description: `Seeded ${genre} arrangement groove`,
+    complexity: 3,
+    isRandom: true,
+  };
+}
+
+function findActiveNoteIndex(data: SyncSoloData, beat: number): number {
+  return data.notes.findIndex(note =>
+    beat >= note.beatStart && beat < note.beatStart + note.beatDuration,
+  );
+}
 
 const SoloGenerator: React.FC = () => {
   const { t } = useTranslation();
@@ -44,6 +103,8 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   const [diatonicChords, setDiatonicChords] = useState<any[]>([]);
   const [progression, setProgression] = useState<{ name: string; notes: string[] }[]>([]);
   const [editingBarIndex, setEditingBarIndex] = useState<number | null>(null);
+  const [customChordRoot, setCustomChordRoot] = useState('C');
+  const [customChordQuality, setCustomChordQuality] = useState('');
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const currentPlayBarRef = useRef<number>(-1);
@@ -87,6 +148,10 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   // 🎸 Состояния баса
   const [isBassOn] = useState(true);
   const [bassNotes, setBassNotes] = useState<{ note: string; time: number; duration: number }[]>([]);
+  const [genre, setGenre] = useState<FretLabGenre>('Rock');
+  const [variationSeed, setVariationSeed] = useState(createVariationSeed);
+  const [melodyRhythm, setMelodyRhythm] = useState<MelodyRhythm>('style');
+  const [arrangement, setArrangement] = useState<FretLabArrangement | null>(null);
 
   const sequencePartRef = useRef<Tone.Part | null>(null);
   const playheadAnimRef = useRef<number>(0);
@@ -94,6 +159,11 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const getChordNotesLocal = (chordName: string, key: string): string[] => {
+    const parsed = parseChord(chordName);
+    if (parsed) {
+      return [...new Set(parsed.intervals.map(interval => ALL_NOTES[(parsed.root + interval) % 12]))];
+    }
+
     let normalizedName = chordName;
     if (chordName.includes('mm')) {
       normalizedName = chordName.replace(/mm/g, 'm');
@@ -169,7 +239,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   // ============================================
   // ГЕНЕРАЦИЯ ПРОГРЕССИИ С ПОДДЕРЖКОЙ АРПЕДЖИО
   // ============================================
-  const generateProgression = () => {
+  const generateProgression = (seed = variationSeed) => {
     const chords = getDiatonicChords();
     setDiatonicChords(chords);
 
@@ -213,7 +283,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       ];
       setProgression(fallback);
       stopPlayback();
-      setTimeout(() => { executeGeneration(fallback); }, 50);
+      executeGeneration(fallback, seed);
       return;
     }
 
@@ -260,9 +330,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
         return chord?.triad || root;
       };
       
-      // 🔥 ФИКС: Гарантируем 4 РАЗНЫХ аккорда — один аккорд на каждый такт
-      // Всегда берём последовательные индексы [0, 1, 2, 3] с циклическим заворотом
-      const chordIndexes: number[] = [0, 1, 2, 3];
+      const chordIndexes = generateProgressionIndices(seed, effectiveChords.length, mode);
       
       const newProg = chordIndexes.map((idx, pos) => {
         const chord = effectiveChords[idx % effectiveChords.length];
@@ -276,12 +344,14 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       
       setProgression(newProg);
       stopPlayback();
-      setTimeout(() => { executeGeneration(newProg); }, 50);
+      executeGeneration(newProg, seed);
     }
   };
 
   useEffect(() => {
-    generateProgression();
+    const seed = variationSeed;
+    setVariationSeed(createVariationSeed(seed));
+    generateProgression(seed);
   }, [keyNote, mode]);
 
   // ============================================
@@ -492,7 +562,14 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     setCurrentPlayBar(-1);
   };
 
-  const executeGeneration = (targetProgression: { name: string; notes: string[] }[]) => {
+  const executeGeneration = (
+    targetProgression: { name: string; notes: string[] }[],
+    seed = variationSeed,
+    genreOverride?: FretLabGenre,
+    rhythmOverride?: MelodyRhythm,
+  ) => {
+    const activeGenre = genreOverride ?? genre;
+    const activeRhythm = rhythmOverride ?? melodyRhythm;
     setIsGenerating(true);
     setSoloData(null);
     setPlaybackProgress(0);
@@ -510,72 +587,181 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       return chord;
     });
 
-const beatsPerBar = timeSignature?.beats || 4;
-
-    // 🎸 Используем generateSynchronizedSolo — оригинальный генератор БЕЗ
-    // motif/call-response (никаких следов "solo engine"). Каждый такт получает
-    // минимум нот, звук не пропадает.
+    // Keep the existing chord scheduling; the seeded melody is generated below.
     const newSolo = generateSynchronizedSolo(
       safeScale, 
       keyNote || 'C', 
       mode || 'major', 
       timeSignature || { beats: 4, noteValue: 4 }, 
       chordsForGeneration,
-      false
+      false,
+      false,
+      chordsForGeneration.length,
     );
 
+    const style = getStyleRule(activeGenre);
+    const effectiveBpm = Math.max(style.bpmRange.min, Math.min(style.bpmRange.max, bpm));
+    if (effectiveBpm !== bpm) setBpm(effectiveBpm);
+
+    const nextArrangement: FretLabArrangement = {
+      title: `${keyNote} ${activeGenre} Arrangement`,
+      genre: activeGenre,
+      key: keyNote,
+      mode,
+      bpm: effectiveBpm,
+      timeSignature: timeSignature || { beats: 4, noteValue: 4 },
+      bars: newSolo.bars,
+      seed,
+      sections: [{ name: 'Verse', startBar: 0, bars: newSolo.bars }],
+      chords: newSolo.chords.map(chord => ({
+        track: 'chords',
+        chord: chord.name,
+        notes: chord.notes,
+        beatStart: chord.beatStart,
+        durationBeats: chord.durationBeats,
+        velocity: 0.82,
+      })),
+      melody: [],
+      bass: [],
+      drums: [],
+    };
+
+    const coordinated = generateArrangement(nextArrangement, activeRhythm, safeScale);
+    nextArrangement.bass = coordinated.bass;
+    nextArrangement.drums = coordinated.drums;
+    const generatedDrumPatternName = 'GENERATED_ARRANGEMENT';
+    const generatedDrumPattern = createArrangementDrumPattern(
+      nextArrangement.drums,
+      nextArrangement.timeSignature.beats,
+      activeGenre,
+    );
+    DrumPatterns[generatedDrumPatternName] = generatedDrumPattern;
+    setDrumPatternNames(Object.keys(DrumPatterns));
+    setDrumPatternName(generatedDrumPatternName);
+    setDrumPattern(generatedDrumPattern);
+
+    const melody = coordinated.melody;
+    nextArrangement.melody = melody;
+    newSolo.notes = melody.map(note => ({
+      string: note.string,
+      fret: note.fret,
+      isRest: note.isRest,
+      beatStart: note.beatStart,
+      beatDuration: note.durationBeats,
+      duration: note.duration,
+      technique: note.articulation,
+      accent: note.accent,
+      velocity: note.velocity,
+    }));
     setSoloData(newSolo);
+    setArrangement(nextArrangement);
+    setBassNotes(nextArrangement.bass.map(event => ({
+      note: event.pitch,
+      time: event.beatStart,
+      duration: event.durationBeats,
+    })));
+
     try {
       const chordNames = newSolo.chords.map(c => c.name);
       setTips(generateTips(newSolo as any, keyNote || 'C', mode || 'major', chordNames, bpm || 120));
     } catch (err) {}
 
-    const totalBeatsForBass = 4 * beatsPerBar;
-    const bassLine = generateBassLine(targetProgression, beatsPerBar, totalBeatsForBass);
-    setBassNotes(bassLine);
-
     setIsGenerating(false);
   };
 
-  // 🎸 ГЕНЕРАЦИЯ БАСОВОЙ ЛИНИИ
-  // ============================================
-  const generateBassLine = (
-    prog: { name: string; notes: string[] }[],
-    beatsPerBar: number,
-    _totalBeats: number
-  ): { note: string; time: number; duration: number }[] => {
-    const result: { note: string; time: number; duration: number }[] = [];
-    
-    for (let bar = 0; bar < prog.length; bar++) {
-      const chordObj = prog[bar];
-      const rootNote = chordObj.name.replace(/[^A-G#b]/g, '') || keyNote;
-      
-      const rootIdx = ALL_NOTES.indexOf(rootNote);
-      if (rootIdx === -1) continue;
-      
-      const bassRoot = rootNote + '1';
-      const fifthIdx = (rootIdx + 7) % 12;
-      const bassFifth = ALL_NOTES[fifthIdx] + '1';
-      
-      const barStart = bar * beatsPerBar;
-      
-      if (beatsPerBar === 4) {
-        result.push({ note: bassRoot, time: barStart, duration: 2 });
-        result.push({ note: bassFifth, time: barStart + 2, duration: 2 });
-      } else if (beatsPerBar === 3) {
-        result.push({ note: bassRoot, time: barStart, duration: 1.5 });
-        result.push({ note: bassFifth, time: barStart + 1.5, duration: 1.5 });
-      } else {
-        result.push({ note: bassRoot, time: barStart, duration: beatsPerBar });
-      }
-    }
-    
-    return result;
+  const handleRegenerateBar = (barIndex: number) => {
+    if (!arrangement || !soloData) return;
+
+    stopPlayback();
+    const seed = createVariationSeed(variationSeed);
+    setVariationSeed(seed);
+
+    const nextArrangement = regenerateBar(
+      arrangement,
+      barIndex,
+      seed,
+      melodyRhythm,
+      getScaleNotes(),
+    );
+
+    const generatedDrumPatternName = `GENERATED_ARRANGEMENT_BAR_${barIndex}`;
+    const generatedDrumPattern = createArrangementDrumPattern(
+      nextArrangement.drums,
+      nextArrangement.timeSignature.beats,
+      genre,
+    );
+    DrumPatterns[generatedDrumPatternName] = generatedDrumPattern;
+    setDrumPatternNames(Object.keys(DrumPatterns));
+    setDrumPatternName(generatedDrumPatternName);
+    setDrumPattern(generatedDrumPattern);
+
+    setArrangement(nextArrangement);
+    setBassNotes(nextArrangement.bass.map(event => ({
+      note: event.pitch,
+      time: event.beatStart,
+      duration: event.durationBeats,
+    })));
+    setSoloData({
+      ...soloData,
+      notes: nextArrangement.melody.map(note => ({
+        string: note.string,
+        fret: note.fret,
+        isRest: note.isRest,
+        beatStart: note.beatStart,
+        beatDuration: note.durationBeats,
+        duration: note.duration ?? '8n',
+        technique: note.articulation,
+        accent: note.accent,
+        velocity: note.velocity,
+      })),
+    });
+    setEditingBarIndex(null);
+  };
+
+  const handleRegeneratePhrase = (barIndex: number) => {
+    if (!arrangement || !soloData) return;
+
+    stopPlayback();
+    const seed = createVariationSeed(variationSeed);
+    setVariationSeed(seed);
+    const style = getStyleRule(genre);
+    const nextArrangement = regeneratePhrase(
+      arrangement,
+      barIndex,
+      seed,
+      melodyRhythm,
+      getScaleNotes(),
+      style.phraseLengthBars,
+    );
+
+    setArrangement(nextArrangement);
+    setBassNotes(nextArrangement.bass.map(event => ({
+      note: event.pitch,
+      time: event.beatStart,
+      duration: event.durationBeats,
+    })));
+    setSoloData({
+      ...soloData,
+      notes: nextArrangement.melody.map(note => ({
+        string: note.string,
+        fret: note.fret,
+        isRest: note.isRest,
+        beatStart: note.beatStart,
+        beatDuration: note.durationBeats,
+        duration: note.duration ?? '8n',
+        technique: note.articulation,
+        accent: note.accent,
+        velocity: note.velocity,
+      })),
+    });
+    setEditingBarIndex(null);
   };
 
   const handleGenerateClick = () => {
+    const seed = createVariationSeed(variationSeed);
+    setVariationSeed(seed);
     stopPlayback();
-    executeGeneration(progression);
+    generateProgression(seed);
   };
 
   const playScore = async (data: SyncSoloData) => {
@@ -644,7 +830,7 @@ const beatsPerBar = timeSignature?.beats || 4;
         const freq = stringToFreq[note.string] * Math.pow(2, note.fret / 12);
         // 🐛 FIX: Convert beatDuration from beats → seconds
         const duration = note.beatDuration * beatToSec;
-        const velocity = note.accent ? 0.9 : 0.6;
+        const velocity = note.velocity ?? (note.accent ? 0.9 : 0.6);
 
         events.push({ 
           time, 
@@ -720,7 +906,7 @@ const beatsPerBar = timeSignature?.beats || 4;
 
     sequencePartRef.current = new Tone.Part((time, value) => {
       if (value.type === 'chord') {
-        audioManager.chordSynth.triggerAttackRelease(value.notes, value.duration, time);
+        audioManager.playGuitarChord(value.notes, value.duration, time);
       } else if (value.type === 'solo_web_audio') {
         audioManager.playGuitarNote(
           value.freq,
@@ -753,19 +939,6 @@ const beatsPerBar = timeSignature?.beats || 4;
     startTimeRef.current = Tone.now();
 
     const drawPlayhead = () => {
-      try {
-        if (tabContainerRef.current && isPlaying && isSoloOn && soloData) {
-          const activeIndex = Math.floor(playbackProgress * soloData.notes.length);
-          const activeNote = soloData.notes[activeIndex];
-          if (activeNote && !activeNote.isRest) {
-            const stringY = activeNote.string;
-            const target = stringY * 26;
-            tabContainerRef.current.scrollTop = Math.max(0, target - 80);
-          }
-        }
-      } catch (e) {
-        // ignore
-      }
       if (Tone.Transport.state !== 'started') return;
       
       const elapsed = Tone.now() - startTimeRef.current;
@@ -776,6 +949,15 @@ const beatsPerBar = timeSignature?.beats || 4;
       } else if (progress >= 1) {
         stopPlayback();
         return;
+      }
+
+      if (tabContainerRef.current && isSoloOn) {
+        const activeIndex = findActiveNoteIndex(data, progress * data.totalBeats);
+        const activeNote = data.notes[activeIndex];
+        if (activeNote && !activeNote.isRest) {
+          const target = activeNote.string * 26;
+          tabContainerRef.current.scrollTop = Math.max(0, target - 80);
+        }
       }
 
       setPlaybackProgress(progress);
@@ -795,6 +977,47 @@ const togglePlayBtn = async (e: React.MouseEvent) => {
       await audioManager.init();
       setIsPlaying(true);
       playScore(soloData);
+    }
+  };
+
+  const exportTrack = (track: 'melody' | 'chords' | 'bass' | 'drums') => {
+    if (!soloData) return;
+
+    if (track === 'melody') {
+      downloadMidiFile(
+        exportSoloToMidi(soloData as any, keyNote, bpm),
+        `fretlab-${genre.toLowerCase().replace(/\s+/g, '-')}-melody`,
+      );
+      return;
+    }
+    if (track === 'chords') {
+      downloadMidiFile(
+        exportChordsToMidi(soloData as any, bpm),
+        `fretlab-${genre.toLowerCase().replace(/\s+/g, '-')}-chords`,
+      );
+      return;
+    }
+    if (track === 'bass' && arrangement) {
+      downloadMidiFile(
+        exportBassToMidi(arrangement.bass.map(event => ({
+          pitch: event.pitch,
+          beatStart: event.beatStart,
+          durationBeats: event.durationBeats,
+          velocity: event.velocity,
+        })), bpm),
+        `fretlab-${genre.toLowerCase().replace(/\s+/g, '-')}-bass`,
+      );
+      return;
+    }
+    if (track === 'drums' && arrangement) {
+      downloadMidiFile(
+        exportDrumsToMidi(arrangement.drums.map(event => ({
+          hit: event.hit,
+          beatStart: event.beatStart,
+          velocity: event.velocity,
+        })), bpm),
+        `fretlab-${genre.toLowerCase().replace(/\s+/g, '-')}-drums`,
+      );
     }
   };
 
@@ -829,7 +1052,7 @@ const totalBars = progression.length || 4;
     const root = rootMatch ? rootMatch[0] : keyNote;
     const suggestions: string[] = [];
     
-    const types = ['', 'm', '7', 'maj7', '9', 'm7', 'm7b5', 'dim', 'aug', 'sus4'];
+    const types = ['', 'm', '7', 'maj7', '9', 'maj9', 'm7', 'm9', 'm7b5', 'dim', 'dim7', 'aug', 'sus2', 'sus4', '6', 'm6', '7b9', '7#9'];
     types.forEach(type => {
       const name = root + type;
       if (name !== currentChord) {
@@ -848,11 +1071,11 @@ const totalBars = progression.length || 4;
   };
 
   return (
-    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px', padding: '12px 0' }}>
+    <div className="studio-workspace" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px', padding: '12px 0' }}>
       
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', width: '100%' }}>
         <div>
-<h2 style={{ margin: '0 0 6px 0', fontSize: isMobile ? '14px' : '18px', fontWeight: 900, color: 'var(--text-primary)' }}>{t.soloGenerator.studio}</h2>
+<h2 style={{ margin: '0 0 8px 0', fontSize: isMobile ? '20px' : '26px', fontWeight: 800, lineHeight: 1.2, color: 'var(--text-primary)' }}>{t.soloGenerator.studio}</h2>
           <div style={{ display: 'flex', gap: isMobile ? '6px' : '12px', fontSize: isMobile ? '10px' : '12px', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
             <span>{t.soloGenerator.key}: <strong style={{ color: 'var(--accent)' }}>{keyNote} {mode.replace(/_/g, ' ')}</strong></span>
             <span>{t.soloGenerator.time}: <strong>{timeSignature.beats}/{timeSignature.noteValue}</strong></span>
@@ -860,6 +1083,66 @@ const totalBars = progression.length || 4;
         </div>
 
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>
+            GENRE
+            <select
+              className="fl-select"
+              value={genre}
+              onChange={event => {
+                const nextGenre = event.target.value as FretLabGenre;
+                setGenre(nextGenre);
+                if (progression.length > 0) {
+                  const seed = createVariationSeed(variationSeed);
+                  setVariationSeed(seed);
+                  stopPlayback();
+                  setTimeout(() => executeGeneration(progression, seed, nextGenre), 20);
+                }
+              }}
+              aria-label="Arrangement genre"
+            >
+              {['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues', 'Blues Rock', 'Funk'].map(name =>
+                <option key={name} value={name}>{name}</option>
+              )}
+            </select>
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>
+            {t.soloGenerator.melodyRhythm}
+            <select
+              className="fl-select"
+              value={melodyRhythm}
+              onChange={event => {
+                const nextRhythm = event.target.value as MelodyRhythm;
+                setMelodyRhythm(nextRhythm);
+                if (progression.length > 0) {
+                  const seed = createVariationSeed(variationSeed);
+                  setVariationSeed(seed);
+                  stopPlayback();
+                  setTimeout(() => executeGeneration(progression, seed, undefined, nextRhythm), 20);
+                }
+              }}
+              aria-label={t.soloGenerator.melodyRhythm}
+            >
+              <option value="style">{t.soloGenerator.rhythmStyle}</option>
+              <option value="eighths">{t.soloGenerator.rhythmEighths}</option>
+              <option value="syncopated">{t.soloGenerator.rhythmSyncopated}</option>
+              <option value="triplets">{t.soloGenerator.rhythmTriplets}</option>
+              <option value="dotted">{t.soloGenerator.rhythmDotted}</option>
+              <option value="long">{t.soloGenerator.rhythmLong}</option>
+            </select>
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>
+            VARIATION
+            <input
+              className="fl-input"
+              type="number"
+              min="1"
+              max="999"
+              value={variationSeed}
+              onChange={event => setVariationSeed(Math.max(1, Number(event.target.value) || 1))}
+              aria-label="Arrangement variation seed"
+              style={{ width: '84px', minWidth: '84px', borderRadius: '6px' }}
+            />
+          </label>
           <select value={keyNote} onChange={e => setKeyNote(e.target.value)} style={{ background: '#111216', color: '#fff', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: '6px', fontWeight: 700 }}>
             {ALL_NOTES.map(n => <option key={n} value={n}>{n}</option>)}
           </select>
@@ -883,16 +1166,26 @@ const totalBars = progression.length || 4;
           </select>
 
 <div style={{ display: 'flex', gap: '6px' }}>
-            <button onClick={togglePlayBtn} disabled={!soloData || isGenerating} style={{ background: isPlaying ? '#ff4444' : 'var(--accent)', color: isPlaying ? '#fff' : '#000', border: 'none', padding: '8px 18px', borderRadius: '6px', fontWeight: 900, cursor: 'pointer', transition: '0.2s' }}>
+            <Button
+              variant={isPlaying ? 'danger' : 'primary'}
+              size="md"
+              onClick={togglePlayBtn}
+              disabled={!soloData || isGenerating}
+            >
               {isPlaying ? `⏹ ${t.soloGenerator.stop}` : `▶ ${t.soloGenerator.play}`}
-            </button>
-            <button onClick={handleLoopToggle} style={{ background: isLoopOn ? 'var(--accent)' : 'transparent', color: isLoopOn ? '#000' : 'var(--text-muted)', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: '6px', fontWeight: 800, cursor: 'pointer' }}>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              active={isLoopOn}
+              onClick={handleLoopToggle}
+            >
               🔁 {t.soloGenerator.loop}: {isLoopOn ? t.soloGenerator.loopOn : t.soloGenerator.loopOff}
-            </button>
+            </Button>
           </div>
 
           <Button
-            variant="secondary"
+            variant="primary"
             size="md"
             onClick={handleGenerateClick}
             disabled={isPlaying}
@@ -901,6 +1194,53 @@ const totalBars = progression.length || 4;
           >
             {isGenerating ? t.soloGenerator.rendering : t.soloGenerator.generate}
           </Button>
+          {soloData && (
+            <details style={{ position: 'relative' }}>
+              <summary
+                aria-label="Export arrangement MIDI tracks"
+                style={{
+                  minHeight: '40px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '8px 12px',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '6px',
+                  color: 'var(--text-primary)',
+                  cursor: 'pointer',
+                  fontSize: '13px',
+                  fontWeight: 800,
+                }}
+              >
+                Export MIDI
+              </summary>
+              <div style={{
+                position: 'absolute',
+                right: 0,
+                top: '48px',
+                width: '180px',
+                zIndex: 'var(--z-dropdown)',
+                display: 'grid',
+                gap: '6px',
+                padding: '8px',
+                border: '1px solid var(--border-color)',
+                borderRadius: '8px',
+                background: 'var(--bg-panel)',
+                boxShadow: 'var(--shadow-lg)',
+              }}>
+                {(['melody', 'chords', 'bass', 'drums'] as const).map(track => (
+                  <Button
+                    key={track}
+                    variant="ghost"
+                    size="sm"
+                    fullWidth
+                    onClick={() => exportTrack(track)}
+                  >
+                    {track.charAt(0).toUpperCase() + track.slice(1)}
+                  </Button>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       </div>
 
@@ -948,100 +1288,51 @@ const totalBars = progression.length || 4;
           })}
         </select>
 
-        <button
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={generateRandomPattern}
-          disabled={isRandomizing}
-          style={{
-            padding: '4px 12px',
-            borderRadius: '4px',
-            border: '1px solid var(--accent)',
-            background: isRandomizing ? 'var(--bg-secondary)' : 'var(--accent)',
-            color: isRandomizing ? 'var(--text-muted)' : '#000',
-            cursor: isRandomizing ? 'default' : 'pointer',
-            fontWeight: 800,
-            fontSize: '12px',
-            transition: '0.2s',
-            whiteSpace: 'nowrap'
-          }}
-title={t.soloGenerator.generateRandomPattern}
+          loading={isRandomizing}
+          title={t.soloGenerator.generateRandomPattern}
         >
-          {isRandomizing ? '⏳ ...' : `🎲 ${t.soloGenerator.random}`}
-        </button>
+          🎲 {t.soloGenerator.random}
+        </Button>
 
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={mutateCurrentPattern}
           disabled={!drumPattern || isRandomizing}
-          style={{
-            padding: '4px 12px',
-            borderRadius: '4px',
-            border: '1px solid var(--border-color)',
-            background: 'transparent',
-            color: drumPattern && !isRandomizing ? 'var(--text-primary)' : 'var(--text-muted)',
-            cursor: drumPattern && !isRandomizing ? 'pointer' : 'default',
-            fontWeight: 600,
-            fontSize: '12px',
-            transition: '0.2s',
-            whiteSpace: 'nowrap'
-          }}
           title={t.soloGenerator.mutateCurrent}
         >
           🔄 {t.soloGenerator.mutate}
-        </button>
+        </Button>
 
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => generateMultiplePatterns(5)}
           disabled={isRandomizing}
-          style={{
-            padding: '4px 12px',
-            borderRadius: '4px',
-            border: '1px solid var(--border-color)',
-            background: 'transparent',
-            color: isRandomizing ? 'var(--text-muted)' : 'var(--text-primary)',
-            cursor: isRandomizing ? 'default' : 'pointer',
-            fontWeight: 600,
-            fontSize: '12px',
-            transition: '0.2s',
-            whiteSpace: 'nowrap'
-          }}
           title={t.soloGenerator.generateFivePick}
         >
           🎲 {t.soloGenerator.fiveX}
-        </button>
+        </Button>
 
         {randomHistory.length > 0 && (
           <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
             <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600 }}>↺</span>
             {randomHistory.slice(-5).map((_, index) => (
-              <button
+              <Button
                 key={index}
+                variant="ghost"
+                size="sm"
                 onClick={() => restoreFromHistory(randomHistory.length - 1 - index)}
-                style={{
-                  width: '20px',
-                  height: '20px',
-                  borderRadius: '50%',
-                  border: '1px solid var(--border-color)',
-                  background: 'transparent',
-                  color: 'var(--text-muted)',
-                  cursor: 'pointer',
-                  fontSize: '10px',
-                  padding: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  transition: '0.2s'
-                }}
+                aria-label={`Restore pattern ${randomHistory.length - index}`}
+                style={{ width: '40px', minWidth: '40px', padding: 0, borderRadius: '50%' }}
                 title={`Restore pattern #${randomHistory.length - index}`}
-                onMouseEnter={e => {
-                  e.currentTarget.style.borderColor = 'var(--accent)';
-                  e.currentTarget.style.color = 'var(--accent)';
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.borderColor = 'var(--border-color)';
-                  e.currentTarget.style.color = 'var(--text-muted)';
-                }}
               >
                 {index + 1}
-              </button>
+              </Button>
             ))}
           </div>
         )}
@@ -1175,7 +1466,7 @@ title={t.soloGenerator.generateRandomPattern}
                 <rect x={TRACK_MARGIN_X} y={SOLO_Y - 10} width={SVG_WIDTH - TRACK_MARGIN_X * 2} height="65" fill="rgba(255,255,255,0.01)" rx="4" />
                 <text x={TRACK_MARGIN_X + 8} y={SOLO_Y + 22} fill="var(--text-muted)" fontSize="10" fontWeight="700" opacity="0.5">SOLO</text>
 
-                {[0, 1, 2, 3].map(barIdx => {
+                {progression.map((_, barIdx) => {
                   const x = TRACK_MARGIN_X + barIdx * BAR_WIDTH;
                   const barNotes = getNotesForBar(barIdx);
                   const isActive = currentPlayBar === barIdx;
@@ -1368,7 +1659,7 @@ title={t.soloGenerator.generateRandomPattern}
                     `}</style>
                     <TablatureDisplay 
                       notes={soloData.notes} 
-                      activeStep={isPlaying && isSoloOn ? Math.floor(playbackProgress * soloData.notes.length) : -1} 
+                      activeStep={isPlaying && isSoloOn ? findActiveNoteIndex(soloData, playbackProgress * soloData.totalBeats) : -1}
                       height={280} 
                       noteSpacing={noteSpacing}
                       compact={false}
@@ -1387,8 +1678,8 @@ title={t.soloGenerator.generateRandomPattern}
                   style={{ 
                     position: 'absolute', 
                     top: `${CHORD_Y + 42}px`, 
-                    left: `${TRACK_MARGIN_X + editingBarIndex * BAR_WIDTH}px`, 
-                    width: `${BAR_WIDTH}px`, 
+                    left: `${Math.min(SVG_WIDTH - Math.max(BAR_WIDTH, 240) - TRACK_MARGIN_X, Math.max(TRACK_MARGIN_X, TRACK_MARGIN_X + editingBarIndex * BAR_WIDTH))}px`,
+                    width: `${Math.max(BAR_WIDTH, 240)}px`,
                     background: 'var(--bg-panel)', 
                     border: '1px solid var(--accent)', 
                     borderRadius: '0 0 8px 8px', 
@@ -1411,13 +1702,146 @@ title={t.soloGenerator.generateRandomPattern}
 }}>
                     🎸 {t.soloGenerator.chooseChord}
                   </div>
+
+<Button
+  variant="secondary"
+  size="sm"
+  fullWidth
+  onClick={() => handleRegenerateBar(editingBarIndex)}
+  style={{
+    justifyContent: 'center',
+    borderRadius: 0,
+    borderBottom: '1px solid var(--color-surface-3)',
+    padding: '10px 14px',
+  }}
+>
+  🎲 Перегенерировать такт
+</Button>
+<Button
+  variant="secondary"
+  size="sm"
+  fullWidth
+  onClick={() => handleRegeneratePhrase(editingBarIndex)}
+  style={{
+    justifyContent: 'center',
+    borderRadius: 0,
+    borderBottom: '1px solid var(--color-surface-3)',
+    padding: '10px 14px',
+  }}
+>
+  🎭 Перегенерировать фразу
+</Button>
+
+                  <div style={{
+                    padding: '8px',
+                    borderBottom: '1px solid var(--border-color)',
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '6px',
+                  }}>
+                    <select
+                      value={customChordRoot}
+                      onChange={event => setCustomChordRoot(event.target.value)}
+                      aria-label="Chord root"
+                      style={{ width: '100%', minHeight: '36px', background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRadius: '6px' }}
+                    >
+                      {ALL_NOTES.map(note => <option key={note} value={note}>{note}</option>)}
+                    </select>
+                    <select
+                      value={customChordQuality}
+                      onChange={event => setCustomChordQuality(event.target.value)}
+                      aria-label="Chord quality"
+                      style={{ width: '100%', minHeight: '36px', background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRadius: '6px' }}
+                    >
+                      <option value="">Major</option>
+                      <option value="m">Minor</option>
+                      <option value="7">Dominant 7</option>
+                      <option value="maj7">Major 7</option>
+                      <option value="9">Dominant 9</option>
+                      <option value="maj9">Major 9</option>
+                      <option value="m7">Minor 7</option>
+                      <option value="m9">Minor 9</option>
+                      <option value="m7b5">Half-diminished</option>
+                      <option value="dim">Diminished</option>
+                      <option value="dim7">Diminished 7</option>
+                      <option value="aug">Augmented</option>
+                      <option value="sus2">Sus2</option>
+                      <option value="sus4">Sus4</option>
+                      <option value="6">Major 6</option>
+                      <option value="m6">Minor 6</option>
+                      <option value="7b9">7 b9</option>
+                      <option value="7#9">7 #9</option>
+                    </select>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      fullWidth
+                      style={{ gridColumn: '1 / -1', justifyContent: 'center' }}
+                      onClick={() => {
+                        const name = `${customChordRoot}${customChordQuality}`;
+                        const nextProg = [...progression];
+                        nextProg[editingBarIndex] = {
+                          name,
+                          notes: getChordNotesLocal(name, keyNote || 'C'),
+                        };
+                        setProgression(nextProg);
+                        setEditingBarIndex(null);
+                        setTimeout(() => executeGeneration(nextProg), 40);
+                      }}
+                    >
+                      Применить {customChordRoot}{customChordQuality || ''}
+                    </Button>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', padding: '8px', borderBottom: '1px solid var(--border-color)' }}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={progression.length >= 16}
+                      onClick={() => {
+                        const nextProg = [
+                          ...progression,
+                          { name: `${keyNote}`, notes: getChordNotesLocal(`${keyNote}`, keyNote || 'C') },
+                        ];
+                        setProgression(nextProg);
+                        setEditingBarIndex(null);
+                        setTimeout(() => executeGeneration(nextProg), 40);
+                      }}
+                    >
+                      ＋ Такт
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={progression.length <= 2}
+                      onClick={() => {
+                        const nextProg = progression.filter((_, index) => index !== editingBarIndex);
+                        setProgression(nextProg);
+                        setEditingBarIndex(null);
+                        setTimeout(() => executeGeneration(nextProg), 40);
+                      }}
+                    >
+                      − Такт
+                    </Button>
+                  </div>
                   
                   {diatonicChords.map((opt, oIdx) => {
                     const name = opt.triad || keyNote;
                     const isActive = progression[editingBarIndex]?.name === name;
                     return (
-                      <div 
+                      <Button
                         key={`diatonic-${oIdx}`} 
+                        variant="ghost"
+                        size="sm"
+                        fullWidth
+                        active={isActive}
+                        style={{
+                          justifyContent: 'space-between',
+                          borderRadius: 0,
+                          borderBottom: '1px solid var(--color-surface-3)',
+                          padding: '8px 14px',
+                          fontWeight: isActive ? 900 : 600,
+                        }}
                         onClick={() => {
                           const nextProg = [...progression];
                           nextProg[editingBarIndex] = { 
@@ -1428,29 +1852,12 @@ title={t.soloGenerator.generateRandomPattern}
                           setEditingBarIndex(null);
                           setTimeout(() => executeGeneration(nextProg), 40);
                         }}
-                        style={{ 
-                          padding: '8px 14px', 
-                          cursor: 'pointer', 
-                          fontSize: '13px', 
-                          fontWeight: isActive ? 900 : 600,
-                          borderBottom: '1px solid rgba(255,255,255,0.04)',
-                          color: isActive ? 'var(--accent)' : 'var(--text-primary)',
-                          background: isActive ? 'rgba(0,255,157,0.08)' : 'transparent',
-                          transition: '0.1s',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center'
-                        }}
-                        onMouseEnter={e => { 
-                          e.currentTarget.style.background = 'rgba(0,255,157,0.12)';
-                        }}
-                        onMouseLeave={e => { 
-                          e.currentTarget.style.background = isActive ? 'rgba(0,255,157,0.08)' : 'transparent';
-                        }}
                       >
-                        <span>{opt.baseRoman}</span>
-                        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{name}</span>
-                      </div>
+                        <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                          <span>{opt.baseRoman}</span>
+                          <span style={{ fontSize: '12px', color: isActive ? 'var(--text-on-accent)' : 'var(--text-muted)' }}>{name}</span>
+                        </span>
+                      </Button>
                     );
                   })}
                   
@@ -1471,8 +1878,19 @@ title={t.soloGenerator.generateRandomPattern}
                   {getSuggestedChords(progression[editingBarIndex]?.name || '').map((suggestion, sIdx) => {
                     const isActive = progression[editingBarIndex]?.name === suggestion;
                     return (
-                      <div 
+                      <Button
                         key={`suggested-${sIdx}`} 
+                        variant="ghost"
+                        size="sm"
+                        fullWidth
+                        active={isActive}
+                        style={{
+                          justifyContent: 'space-between',
+                          borderRadius: 0,
+                          borderBottom: '1px solid var(--color-surface-3)',
+                          padding: '8px 14px',
+                          fontWeight: isActive ? 900 : 600,
+                        }}
                         onClick={() => {
                           const nextProg = [...progression];
                           nextProg[editingBarIndex] = { 
@@ -1483,49 +1901,30 @@ title={t.soloGenerator.generateRandomPattern}
                           setEditingBarIndex(null);
                           setTimeout(() => executeGeneration(nextProg), 40);
                         }}
-                        style={{ 
-                          padding: '8px 14px', 
-                          cursor: 'pointer', 
-                          fontSize: '13px', 
-                          fontWeight: isActive ? 900 : 600,
-                          borderBottom: '1px solid rgba(255,255,255,0.04)',
-                          color: isActive ? 'var(--accent)' : 'var(--text-secondary)',
-                          background: isActive ? 'rgba(0,255,157,0.08)' : 'transparent',
-                          transition: '0.1s',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center'
-                        }}
-                        onMouseEnter={e => { 
-                          e.currentTarget.style.background = 'rgba(0,255,157,0.12)';
-                        }}
-                        onMouseLeave={e => { 
-                          e.currentTarget.style.background = isActive ? 'rgba(0,255,157,0.08)' : 'transparent';
-                        }}
                       >
-                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>→</span>
-                        <span>{suggestion}</span>
-                      </div>
+                        <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                          <span style={{ fontSize: '11px', color: isActive ? 'var(--text-on-accent)' : 'var(--text-muted)' }}>→</span>
+                          <span>{suggestion}</span>
+                        </span>
+                      </Button>
                     );
                   })}
                   
-                  <div 
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    fullWidth
                     onClick={() => setEditingBarIndex(null)}
-                    style={{ 
-                      padding: '6px', 
-                      textAlign: 'center', 
-                      cursor: 'pointer', 
-                      fontSize: '11px', 
-                      color: 'var(--text-muted)',
+                    style={{
+                      justifyContent: 'center',
+                      borderRadius: 0,
                       borderTop: '1px solid var(--border-color)',
                       background: 'var(--bg-secondary)',
-                      fontWeight: 600
+                      fontWeight: 600,
                     }}
-                    onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; }}
-onMouseLeave={e => { e.currentTarget.style.background = 'var(--bg-secondary)'; }}
                   >
                     ✕ {t.soloGenerator.close}
-                  </div>
+                  </Button>
                 </div>
               )}
             </>
@@ -1540,7 +1939,6 @@ onMouseLeave={e => { e.currentTarget.style.background = 'var(--bg-secondary)'; }
         {soloData && (
           <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <StudioMixer />
-            <RecordingAnalyzer />
           </div>
         )}
       </div>
