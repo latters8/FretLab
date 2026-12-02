@@ -1,4 +1,5 @@
 // src/services/AIEngine.ts
+import type { GuitarTechnique } from '../types/song';
 
 export type VideoPlatform = 'youtube' | 'rutube' | 'vk';
 
@@ -199,6 +200,7 @@ export interface LickNote {
   isRest?: boolean;
   articulation?: string;
   technique?: Technique;
+  techniques?: GuitarTechnique[];
   tiedToNext?: boolean;
   velocity?: number;
   accent?: boolean;

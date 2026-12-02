@@ -191,7 +191,7 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
     phraseTimers.current.forEach(window.clearTimeout);
     phraseTimers.current = [];
     try {
-      await Tone.start();
+      await audioManager.init();
       setPhrasePlaying(true);
       let elapsedBeats = 0;
       phrase.forEach(note => {

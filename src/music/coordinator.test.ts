@@ -186,6 +186,39 @@ describe('Harmony and style generators', () => {
     expect(validateArrangement(value)).toEqual([]);
   });
 
+  it('generates deterministic Classical techniques with the configured coverage', () => {
+    const value = arrangement();
+    value.genre = 'Classical';
+    value.bars = 32;
+    value.sections = [{ name: 'Verse', startBar: 0, bars: 32 }];
+    value.chords = Array.from({ length: value.bars }, (_, bar) => ({
+      track: 'chords' as const,
+      chord: bar % 2 === 0 ? 'Em' : 'C',
+      notes: bar % 2 === 0 ? ['E', 'G', 'B'] : ['C', 'E', 'G'],
+      beatStart: bar * 4,
+      durationBeats: 4,
+      velocity: 0.8,
+    }));
+
+    const scale = ['E', 'F#', 'G', 'A', 'B', 'C', 'D'];
+    const generated = generateMelodyEvents(value, scale);
+    const soundingNotes = generated.filter(note => !note.isRest && note.fret !== null);
+    const notesWithTechniques = soundingNotes.filter(note => (note.techniques?.length ?? 0) > 0);
+    const techniqueTypes = new Set(soundingNotes.flatMap(note =>
+      (note.techniques ?? []).map(technique => technique.type),
+    ));
+
+    expect(generateMelodyEvents(value, scale)).toEqual(generated);
+    expect(notesWithTechniques.length / soundingNotes.length).toBeGreaterThanOrEqual(0.2);
+    expect(techniqueTypes.size).toBeGreaterThanOrEqual(3);
+    expect(generateDrumEvents(value)).toEqual([]);
+
+    const withoutTechniques = generateMelodyEvents(value, scale, 'style', { enableTechniques: false });
+    expect(withoutTechniques.every(note =>
+      note.techniques?.length === 0 && note.articulation === 'none',
+    )).toBe(true);
+  });
+
   it('creates musically coherent but meaningfully different seeded arrangements', () => {
     const value = arrangement();
     const scale = ['E', 'F#', 'G', 'A', 'B', 'C', 'D'];
@@ -195,6 +228,22 @@ describe('Harmony and style generators', () => {
         .map(note => `${note.beatStart}:${note.pitch}`)
         .join('|'),
     ));
+    const rhythmSignatures = new Set(seeds.map(seed =>
+      generateMelodyEvents({ ...value, seed }, scale, 'style')
+        .filter(note => !note.isRest)
+        .map(note => note.beatStart)
+        .join(','),
+    ));
+    const pitchClasses = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const intervalSignatures = new Set(seeds.map(seed => {
+      const notes = generateMelodyEvents({ ...value, seed }, scale, 'style')
+        .filter(note => !note.isRest)
+        .map(note => pitchClasses.indexOf(note.pitch));
+      return notes.slice(1).map((pitch, index) => {
+        const interval = (pitch - notes[index] + 12) % 12;
+        return interval > 6 ? interval - 12 : interval;
+      }).join(',');
+    }));
     const bassSignatures = new Set(seeds.map(seed =>
       generateBassEvents({ ...value, seed })
         .map(note => `${note.beatStart}:${note.pitch}`)
@@ -210,6 +259,8 @@ describe('Harmony and style generators', () => {
     ));
 
     expect(melodySignatures.size).toBeGreaterThanOrEqual(25);
+    expect(rhythmSignatures.size).toBeGreaterThanOrEqual(20);
+    expect(intervalSignatures.size).toBeGreaterThanOrEqual(25);
     expect(bassSignatures.size).toBeGreaterThanOrEqual(18);
     expect(drumSignatures.size).toBeGreaterThanOrEqual(25);
     expect(progressions.size).toBeGreaterThanOrEqual(4);

@@ -3,6 +3,7 @@ import type {
   DrumBeatEvent,
   FretLabArrangement,
   FretLabGenre,
+  GuitarTechnique,
   MelodyBeatEvent,
 } from '../types/song';
 import { getStyleRule, type StyleRule } from './styleRules';
@@ -13,6 +14,27 @@ export interface GeneratedMelodyEvent extends MelodyBeatEvent {
   accent: boolean;
   duration: string;
 }
+
+export interface TechniqueGenerationConfig {
+  enableTechniques?: boolean;
+  minimumTechniqueRatio?: number;
+  techniqueProbabilities?: Partial<Record<GuitarTechnique['type'], number>>;
+}
+
+export const DEFAULT_TECHNIQUE_CONFIG: Required<TechniqueGenerationConfig> = {
+  enableTechniques: true,
+  minimumTechniqueRatio: 0.2,
+  techniqueProbabilities: {
+    bend: 0.16,
+    vibrato: 0.32,
+    'hammer-on': 0.42,
+    'pull-off': 0.42,
+    slide: 0.4,
+    harmonic: 0.18,
+    'palm-mute': 0.3,
+    legato: 0.1,
+  },
+};
 
 interface RhythmSlot {
   beat: number;
@@ -37,6 +59,44 @@ const SHUFFLE_RHYTHMS = [
   rhythmTemplate([0, 0.5, 1.5, 2.5], [0.65, 0.28, 0.5, 0.7], [0, 3]),
   rhythmTemplate([0, 1.25, 2, 3], [0.75, 0.4, 0.65, 0.65], [0, 2, 3]),
 ];
+
+function varyRhythmSlots(
+  slots: RhythmSlot[],
+  beatsPerBar: number,
+  minCount: number,
+  maxCount: number,
+  random: () => number,
+): RhythmSlot[] {
+  const result = slots.map(slot => ({ ...slot }));
+  const weakSlots = result.filter(slot => !slot.accent && slot.beat > 0);
+  const variation = random();
+
+  if (variation < 0.25 && result.length > minCount && weakSlots.length > 0) {
+    const target = weakSlots[Math.floor(random() * weakSlots.length)];
+    result.splice(result.indexOf(target), 1);
+  } else if (variation < 0.65 && weakSlots.length > 0) {
+    const target = weakSlots[Math.floor(random() * weakSlots.length)];
+    const beatScale = beatsPerBar / 4;
+    const candidates = [target.beat - 0.25 * beatScale, target.beat + 0.25 * beatScale]
+      .filter(beat => beat > 0 && beat < beatsPerBar)
+      .filter(beat => result.every(slot => slot === target || Math.abs(slot.beat - beat) >= 0.2 * beatScale));
+    if (candidates.length > 0) {
+      target.beat = candidates[Math.floor(random() * candidates.length)];
+    }
+  } else if (result.length < maxCount) {
+    const beatScale = beatsPerBar / 4;
+    const candidates = [0.5, 1.5, 2.5, 3.5]
+      .map(beat => beat * beatScale)
+      .filter(beat => beat < beatsPerBar)
+      .filter(beat => result.every(slot => Math.abs(slot.beat - beat) >= 0.2 * beatScale));
+    if (candidates.length > 0) {
+      const beat = candidates[Math.floor(random() * candidates.length)];
+      result.push({ beat, durationBeats: 0.35 * beatScale, accent: false });
+    }
+  }
+
+  return result.sort((left, right) => left.beat - right.beat);
+}
 
 const STYLE_RHYTHM_TEMPLATES: Record<FretLabGenre, RhythmSlot[][]> = {
   Rock: [
@@ -77,6 +137,12 @@ const STYLE_RHYTHM_TEMPLATES: Record<FretLabGenre, RhythmSlot[][]> = {
     rhythmTemplate([0, 1, 1.75, 2.5, 3, 3.5], [0.45, 0.25, 0.25, 0.35, 0.25, 0.3], [0, 3]),
     rhythmTemplate([0, 0.75, 1.5, 2, 3, 3.25], [0.35, 0.25, 0.35, 0.35, 0.3, 0.25], [0, 3]),
   ],
+  Classical: [
+    rhythmTemplate([0, 0.75, 1.5, 2.5, 3], [0.75, 0.35, 0.7, 0.4, 0.65], [0, 2, 4]),
+    rhythmTemplate([0, 1, 1.5, 2.5, 3.5], [0.85, 0.35, 0.6, 0.4, 0.35], [0, 3]),
+    rhythmTemplate([0, 0.5, 1.5, 2, 3], [0.4, 0.35, 0.75, 0.4, 0.8], [0, 2, 4]),
+    rhythmTemplate([0, 1, 2, 2.75, 3.5], [0.9, 0.65, 0.55, 0.3, 0.35], [0, 2]),
+  ],
 };
 
 interface BassPatternSlot {
@@ -98,6 +164,13 @@ const ENHARMONIC_MAP: Record<string, string> = {
   Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#',
 };
 const GUITAR_OPEN_MIDI = [64, 59, 55, 50, 45, 40];
+const NATURAL_HARMONIC_SEMITONES: Record<number, number> = {
+  3: 31,
+  4: 28,
+  5: 24,
+  7: 19,
+  12: 12,
+};
 const MELODIC_CONTOURS = [
   [1, -1, 2, -1, 1, 2, -2, -1],
   [2, 1, -1, -2, 1, 2, -1, -2],
@@ -121,6 +194,7 @@ const STYLE_CONTOUR_INDICES: Record<FretLabGenre, number[]> = {
   Blues: [0, 2, 8, 10],
   'Blues Rock': [0, 3, 9, 10],
   Funk: [2, 6, 7, 11],
+  Classical: [0, 2, 3, 7, 10],
 };
 
 function seededRandom(seed: number): () => number {
@@ -305,10 +379,180 @@ function durationName(durationBeats: number): string {
   return '1n';
 }
 
+const TECHNIQUE_ARTICULATIONS: Record<GuitarTechnique['type'], NonNullable<MelodyBeatEvent['articulation']>> = {
+  bend: 'bend',
+  vibrato: 'vibrato',
+  'hammer-on': 'hammer',
+  'pull-off': 'pull',
+  slide: 'slide',
+  harmonic: 'harmonic',
+  'palm-mute': 'palm-mute',
+  legato: 'hammer',
+};
+
+function addTechnique(event: GeneratedMelodyEvent, technique: GuitarTechnique): void {
+  const techniques = event.techniques ?? [];
+  if (techniques.some(existing => existing.type === technique.type)) return;
+  event.techniques = [...techniques, technique];
+  if (!event.articulation || event.articulation === 'none') {
+    event.articulation = TECHNIQUE_ARTICULATIONS[technique.type];
+  }
+}
+
+function applyMelodyTechniques(
+  events: GeneratedMelodyEvent[],
+  arrangement: FretLabArrangement,
+  style: StyleRule,
+  config: TechniqueGenerationConfig,
+): GeneratedMelodyEvent[] {
+  if (!config.enableTechniques) {
+    return events.map(event => ({ ...event, articulation: 'none', techniques: [] }));
+  }
+
+  const probabilities = {
+    ...DEFAULT_TECHNIQUE_CONFIG.techniqueProbabilities,
+    ...config.techniqueProbabilities,
+  };
+  const minimumRatio = Math.max(0, Math.min(1,
+    config.minimumTechniqueRatio ?? DEFAULT_TECHNIQUE_CONFIG.minimumTechniqueRatio,
+  ));
+  const random = seededRandom(arrangement.seed + 907);
+  const result = events.map(event => ({ ...event, techniques: [...(event.techniques ?? [])] }));
+  const soundingNotes = result.filter(event => !event.isRest && event.fret !== null);
+  let previous: GeneratedMelodyEvent | undefined;
+  const beatsPerBar = Math.max(1, arrangement.timeSignature.beats);
+  const phraseBeats = beatsPerBar * style.phraseLengthBars;
+
+  for (const event of result) {
+    if (event.isRest || event.fret === null) {
+      previous = undefined;
+      continue;
+    }
+
+    const midi = GUITAR_OPEN_MIDI[event.string] + event.fret;
+    const previousMidi = previous && previous.fret !== null
+      ? GUITAR_OPEN_MIDI[previous.string] + previous.fret
+      : null;
+
+    if (event.articulation === 'vibrato') {
+      addTechnique(event, { type: 'vibrato', depth: 0.25, rate: 5.2 });
+    } else if (event.durationBeats >= 1.5 && random() < probabilities.vibrato) {
+      addTechnique(event, { type: 'vibrato', depth: 0.2, rate: 5 });
+    }
+
+    if (previous && previous.fret !== null && previous.string === event.string) {
+      const fretDelta = event.fret - previous.fret;
+      if (Math.abs(fretDelta) >= 1 && Math.abs(fretDelta) <= 2 && random() < probabilities.legato) {
+        addTechnique(event, { type: fretDelta > 0 ? 'hammer-on' : 'pull-off' });
+        addTechnique(event, { type: 'legato' });
+      } else if (Math.abs(fretDelta) >= 3 && Math.abs(fretDelta) <= 7 && random() < probabilities.slide) {
+        if (previousMidi !== null) {
+          addTechnique(event, { type: 'slide', fromMidi: previousMidi, toMidi: midi });
+        }
+      }
+    }
+
+    const chord = arrangement.chords.find(item =>
+      item.beatStart <= event.beatStart &&
+      item.beatStart + item.durationBeats > event.beatStart,
+    );
+    const isChordTone = chord?.notes.some(note => normalizePitch(note) === event.pitch) ?? false;
+    const bendChance = style.bendUsage === 'frequent'
+      ? probabilities.bend
+      : style.bendUsage === 'rare'
+        ? probabilities.bend * 0.25
+        : 0;
+    if (
+      bendChance > 0 &&
+      isChordTone &&
+      event.fret >= 5 &&
+      event.fret <= 14 &&
+      previousMidi !== null &&
+      Math.abs(midi - previousMidi) >= 2 &&
+      random() < bendChance
+    ) {
+      addTechnique(event, {
+        type: 'bend',
+        amount: 2,
+        direction: midi >= previousMidi ? 'up' : 'down',
+      });
+    }
+
+    const phraseProgress = (event.beatStart % phraseBeats) / phraseBeats;
+    const naturalHarmonicFret = [3, 4, 5, 7, 12].includes(event.fret);
+    if (
+      arrangement.genre === 'Classical' &&
+      ((naturalHarmonicFret && random() < probabilities.harmonic) ||
+        (phraseProgress >= 0.55 && phraseProgress <= 0.75 && random() < probabilities.harmonic))
+    ) {
+      addTechnique(event, {
+        type: 'harmonic',
+        kind: naturalHarmonicFret ? 'natural' : 'artificial',
+        fret: naturalHarmonicFret ? event.fret : 12,
+        semitoneOffset: naturalHarmonicFret
+          ? (NATURAL_HARMONIC_SEMITONES[event.fret] ?? event.fret) - event.fret
+          : 12,
+      });
+    }
+
+    if (
+      ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal'].includes(arrangement.genre) &&
+      event.string >= 4 &&
+      midi <= 62 &&
+      event.durationBeats <= 1 &&
+      random() < probabilities['palm-mute']
+    ) {
+      addTechnique(event, { type: 'palm-mute' });
+    }
+
+    previous = event;
+  }
+
+  if (arrangement.genre === 'Classical' && !soundingNotes.some(event =>
+    event.techniques?.some(technique => technique.type === 'harmonic'),
+  )) {
+    const target = soundingNotes[Math.floor(soundingNotes.length / 2)];
+    if (target) addTechnique(target, {
+      type: 'harmonic',
+      kind: 'artificial',
+      fret: 12,
+      semitoneOffset: 12,
+    });
+  }
+
+  if (arrangement.genre === 'Classical' && !soundingNotes.some(event =>
+    event.techniques?.some(technique => technique.type === 'slide'),
+  )) {
+    const target = soundingNotes.find(event => event.fret !== null && event.fret >= 2);
+    if (target && target.fret !== null) {
+      const midi = GUITAR_OPEN_MIDI[target.string] + target.fret;
+      addTechnique(target, { type: 'slide', fromMidi: midi - 2, toMidi: midi });
+    }
+  }
+
+  const targetCount = Math.ceil(soundingNotes.length * minimumRatio);
+  let notesWithTechniques = soundingNotes.filter(event => (event.techniques?.length ?? 0) > 0).length;
+  for (const event of soundingNotes) {
+    if (notesWithTechniques >= targetCount) break;
+    if ((event.techniques?.length ?? 0) > 0) continue;
+
+    const midi = GUITAR_OPEN_MIDI[event.string] + (event.fret ?? 0);
+    if (event.fret !== null && event.fret >= 2) {
+      addTechnique(event, { type: 'slide', fromMidi: midi - 2, toMidi: midi });
+    } else {
+      addTechnique(event, { type: 'vibrato', depth: 0.2, rate: 5 });
+    }
+    notesWithTechniques++;
+  }
+
+  return result;
+}
+
 export function generateMelodyEvents(
   arrangement: FretLabArrangement,
   scaleNotes: string[],
   rhythm: MelodyRhythm = 'style',
+  techniqueConfig: TechniqueGenerationConfig = {},
 ): GeneratedMelodyEvent[] {
   const beatsPerBar = Math.max(1, arrangement.timeSignature.beats);
   const scale = scaleNotes.map(normalizePitch).filter(note => pitchClass(note) >= 0);
@@ -329,12 +573,31 @@ export function generateMelodyEvents(
   };
 
   const phraseLength = style.phraseLengthBars;
-  for (let phraseStart = 0; phraseStart < arrangement.bars; phraseStart += phraseLength) {
+  let motifContour: number[] | null = null;
+  let contrastContour: number[] | null = null;
+  let motifRotation = 0;
+  for (let phraseIndex = 0, phraseStart = 0; phraseStart < arrangement.bars; phraseIndex++, phraseStart += phraseLength) {
     const phraseBars = Math.min(phraseLength, arrangement.bars - phraseStart);
     const contourChoices = STYLE_CONTOUR_INDICES[arrangement.genre];
-    const contour = MELODIC_CONTOURS[contourChoices[Math.floor(random() * contourChoices.length)]];
+    const formPosition = phraseIndex % 4;
+    if (formPosition === 0 || !motifContour || !contrastContour) {
+      const motifIndex = contourChoices[Math.floor(random() * contourChoices.length)];
+      const contrastChoices = contourChoices.filter(index => index !== motifIndex);
+      motifContour = MELODIC_CONTOURS[motifIndex];
+      contrastContour = MELODIC_CONTOURS[
+        contrastChoices[Math.floor(random() * contrastChoices.length)] ?? motifIndex
+      ];
+      motifRotation = Math.floor(random() * motifContour.length);
+    }
+    const contour = formPosition === 2
+      ? contrastContour
+      : formPosition === 1
+        ? motifContour.map((step, index) => index % 3 === 2 ? -step : step)
+        : formPosition === 3
+          ? motifContour.map((step, index) => index % 4 === 3 ? -step : step)
+          : motifContour;
     const answerContour = [...contour].reverse().map(step => -step);
-    const contourRotation = Math.floor(random() * contour.length);
+    const contourRotation = motifRotation;
     const rhythmTemplates = STYLE_RHYTHM_TEMPLATES[arrangement.genre];
     const rhythmPatternRotation = rhythm === 'style'
       ? Math.floor(random() * rhythmTemplates.length)
@@ -421,6 +684,9 @@ export function generateMelodyEvents(
       const minCount = style.melodyDensityPerBar.min;
       const maxCount = style.melodyDensityPerBar.max;
       slots = slots.slice(0, Math.max(minCount, Math.min(maxCount, slots.length)));
+      if (rhythm === 'style') {
+        slots = varyRhythmSlots(slots, beatsPerBar, minCount, Math.min(maxCount, 6), random);
+      }
       const hasFollowingPhrase = phraseStart + phraseBars < arrangement.bars;
       const pauseBeats = isPhraseEnd && hasFollowingPhrase
         ? Math.min(style.pauseAfterPhraseBeats, beatsPerBar)
@@ -447,19 +713,7 @@ export function generateMelodyEvents(
             const rootTone = tones[0];
             note = rootTone;
           } else {
-            const reachable = tones.map(normalizePitch).filter(note => pitchClass(note) >= 0);
-            const previous = previousMidi;
-            const candidates = reachable.length > 0 ? reachable : [safeScale[0]];
-            const smoothCandidates = previous === null
-              ? candidates
-              : candidates
-                .map(candidate => ({ candidate, midi: chooseGuitarPosition(candidate, previous).midi }))
-                .sort((left, right) =>
-                  Math.abs(left.midi - previous) - Math.abs(right.midi - previous),
-                )
-                .slice(0, Math.min(2, candidates.length))
-                .map(item => item.candidate);
-            note = smoothCandidates[Math.floor(random() * smoothCandidates.length)] ?? candidates[0];
+            note = pickChordTone(tones, previousMidi, random);
           }
         } else {
           const selectedContour = isAnswer ? answerContour : contour;
@@ -469,20 +723,50 @@ export function generateMelodyEvents(
             previousScaleIndex = nearestScaleDegree(chordTones[0], safeScale);
           }
           const stepDirection = preferredStep >= 0 ? 1 : -1;
-          const stepSize = Math.abs(preferredStep) <= 1 ? 1 : 2;
+          const contourStep = Math.abs(preferredStep) <= 1 ? 1 : 2;
+          const expandedStep = contourStep + (random() < (formPosition === 2 ? 0.38 : 0.24) ? 1 : 0);
           const candidateIndices = [
-            (previousScaleIndex + stepDirection * stepSize + safeScale.length) % safeScale.length,
-            (previousScaleIndex + stepDirection + safeScale.length) % safeScale.length,
-            (previousScaleIndex + stepDirection * -1 + safeScale.length) % safeScale.length,
+            previousScaleIndex + stepDirection * expandedStep,
+            previousScaleIndex + stepDirection * contourStep,
+            previousScaleIndex + stepDirection,
+            previousScaleIndex - stepDirection,
             previousScaleIndex,
-          ];
-          let chosenIndex = candidateIndices[0];
+          ].map(index => (index + safeScale.length) % safeScale.length);
+          const uniqueCandidates = candidateIndices.filter((index, candidateIndex) =>
+            candidateIndices.indexOf(index) === candidateIndex,
+          );
+          const candidateWeights = [5, 3.2, 1.8, 0.9, 0.25];
+          const weightedCandidates = uniqueCandidates
+            .map(index => ({
+              index,
+              movement: previousMidi === null
+                ? 0
+                : Math.abs(chooseGuitarPosition(safeScale[index], previousMidi).midi - previousMidi),
+              rank: candidateIndices.indexOf(index),
+            }))
+            .filter(candidate => candidate.movement <= (expandedStep > contourStep ? 9 : 7))
+            .map(candidate => ({
+              ...candidate,
+              weight: candidateWeights[candidate.rank] / (1 + candidate.movement * 0.08),
+            }));
+          const totalWeight = weightedCandidates.reduce((sum, candidate) => sum + candidate.weight, 0);
+          let choice = random() * totalWeight;
+          let chosenIndex = weightedCandidates[0]?.index ?? candidateIndices[0];
+          for (const candidate of weightedCandidates) {
+            choice -= candidate.weight;
+            if (choice <= 0) {
+              chosenIndex = candidate.index;
+              break;
+            }
+          }
+
           if (previousMidi !== null) {
-            const smoothCandidates = candidateIndices
-              .map(index => ({ index, midi: chooseGuitarPosition(safeScale[index], previousMidi).midi }))
-              .filter(item => Math.abs(item.midi - previousMidi) <= 5)
-              .sort((left, right) => Math.abs(left.midi - previousMidi) - Math.abs(right.midi - previousMidi));
-            if (smoothCandidates.length > 0) chosenIndex = smoothCandidates[0].index;
+            const chosenMidi = chooseGuitarPosition(safeScale[chosenIndex], previousMidi).midi;
+            if (Math.abs(chosenMidi - previousMidi) > 9) {
+              chosenIndex = candidateIndices.find(index =>
+                Math.abs(chooseGuitarPosition(safeScale[index], previousMidi).midi - previousMidi) <= 7,
+              ) ?? chosenIndex;
+            }
           }
           previousScaleIndex = chosenIndex;
           note = safeScale[chosenIndex];
@@ -511,6 +795,12 @@ export function generateMelodyEvents(
           articulation = 'vibrato';
         }
 
+        const phraseProgress = (barOffset + slot.beat / beatsPerBar) / phraseBars;
+        const dynamicArc = phraseProgress <= 0.65
+          ? 0.7 + 0.3 * (phraseProgress / 0.65)
+          : 1 - 0.3 * ((phraseProgress - 0.65) / 0.35);
+        const baseVelocity = isCadence ? 0.94 : slot.accent ? 0.82 : 0.62;
+
         events.push({
           track: 'melody',
           pitch: normalizePitch(note) || safeScale[0],
@@ -519,7 +809,7 @@ export function generateMelodyEvents(
           isRest: false,
           beatStart: barStart + slot.beat,
           durationBeats,
-          velocity: isCadence ? 0.94 : slot.accent ? 0.82 : 0.62,
+          velocity: Math.max(0.35, baseVelocity * dynamicArc),
           articulation,
           accent: slot.accent || isCadence,
           duration: durationName(durationBeats),
@@ -553,7 +843,14 @@ export function generateMelodyEvents(
     }
   }
 
-  return events;
+  return applyMelodyTechniques(events, arrangement, style, {
+    ...DEFAULT_TECHNIQUE_CONFIG,
+    ...techniqueConfig,
+    techniqueProbabilities: {
+      ...DEFAULT_TECHNIQUE_CONFIG.techniqueProbabilities,
+      ...techniqueConfig.techniqueProbabilities,
+    },
+  });
 }
 
 export function generateBassEvents(arrangement: FretLabArrangement): BassBeatEvent[] {
@@ -627,6 +924,7 @@ export function generateDrumEvents(arrangement: FretLabArrangement): DrumBeatEve
   const random = seededRandom(arrangement.seed + 31);
   const rule = getStyleRule(arrangement.genre);
   const events: DrumBeatEvent[] = [];
+  if (rule.drumPattern === 'none') return events;
   const beatsPerBar = Math.max(1, arrangement.timeSignature.beats);
   const beatScale = beatsPerBar / 4;
   const eighths = Array.from({ length: 8 }, (_, index) => index * 0.5);
@@ -667,6 +965,7 @@ export function generateDrumEvents(arrangement: FretLabArrangement): DrumBeatEve
       { kick: [0, 1.5, 2.5, 3.25], snare: [1, 3], ghostSnare: [0.75, 2.5], hats: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] },
       { kick: [0, 0.5, 1.75, 2.5, 3], snare: [1, 3], ghostSnare: [0.5, 2.75], hats: eighths },
     ],
+    none: [],
   };
 
   for (let bar = 0; bar < arrangement.bars; bar++) {
@@ -718,5 +1017,5 @@ export function generateDrumEvents(arrangement: FretLabArrangement): DrumBeatEve
 }
 
 export function getGenreNames(): FretLabGenre[] {
-  return ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues', 'Blues Rock', 'Funk'];
+  return ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues', 'Blues Rock', 'Funk', 'Classical'];
 }

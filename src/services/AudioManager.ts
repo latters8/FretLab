@@ -3,6 +3,7 @@
 import * as Tone from 'tone';
 import { playPluckedGuitarChord } from '../utils/pluckedGuitarChord';
 import { parseChord } from '../utils/chordMath';
+import type { GuitarTechnique } from '../types/song';
 
 class AudioManager {
   private static instance: AudioManager;
@@ -38,6 +39,7 @@ class AudioManager {
 
   // 📊 Ссылки на осцилляторы для Web Audio API
   private oscillators: OscillatorNode[] = [];
+  private filters: BiquadFilterNode[] = [];
   private timeouts: number[] = [];
 
 // 📋 Очередь отложенных EQ команд (накапливаем до старта контекста)
@@ -364,12 +366,69 @@ class AudioManager {
     }
   }
 
+  public playGuitarNoteWithTechniques(
+    freq: number,
+    duration: number,
+    time: number,
+    velocity: number,
+    techniques: GuitarTechnique[],
+  ): void {
+    if (techniques.length === 0) {
+      this.playGuitarNote(freq, duration, time, velocity);
+      return;
+    }
+
+    if (this.guitarSampler?.loaded) {
+      const harmonic = techniques.find((item): item is Extract<GuitarTechnique, { type: 'harmonic' }> =>
+        item.type === 'harmonic',
+      );
+      const slide = techniques.find((item): item is Extract<GuitarTechnique, { type: 'slide' }> =>
+        item.type === 'slide',
+      );
+      const isPalmMuted = techniques.some(item => item.type === 'palm-mute');
+      const isLegato = techniques.some(item =>
+        item.type === 'hammer-on' || item.type === 'pull-off' || item.type === 'legato',
+      );
+      const sampleFrequency = slide
+        ? 440 * Math.pow(2, (slide.toMidi - 69) / 12)
+        : harmonic?.semitoneOffset === undefined
+          ? freq
+          : freq * Math.pow(2, harmonic.semitoneOffset / 12);
+      const sampleDuration = isPalmMuted ? Math.max(0.04, duration * 0.55) : duration;
+
+      this.guitarSampler.triggerAttackRelease(
+        Tone.Frequency(sampleFrequency).toNote(),
+        sampleDuration,
+        time,
+        velocity * (isLegato ? 0.85 : 1),
+      );
+
+      const pitchMotion = techniques.filter(technique =>
+        technique.type === 'bend' || technique.type === 'slide' || technique.type === 'vibrato',
+      );
+      if (pitchMotion.length > 0) {
+        this.playWebAudioGuitarNote(sampleFrequency, duration, time, velocity * 0.18, pitchMotion);
+      }
+      return;
+    }
+
+    this.playWebAudioGuitarNote(freq, duration, time, velocity, techniques);
+  }
+
   public playGuitarChord(notes: string[], duration: number, time?: number, velocity: number = 0.2): void {
     try {
+      const startTime = time ?? Tone.now() + 0.05;
+      if (this.guitarSampler?.loaded) {
+        notes.forEach((note, index) => {
+          this.guitarSampler?.triggerAttackRelease(note, duration, startTime + index * 0.025, velocity);
+        });
+        return;
+      }
+
       const oscillators = playPluckedGuitarChord({
         context: this.getAudioContext(),
         frequencies: notes.map(note => Tone.Frequency(note).toFrequency()),
-        startTime: time ?? Tone.now() + 0.05,
+        startTime,
         duration,
         velocity,
         strumDelay: 0.05,
@@ -385,51 +444,113 @@ class AudioManager {
     freq: number,
     duration: number,
     startTime?: number,
-    velocity: number = 0.85
+    velocity: number = 0.85,
+    techniques: GuitarTechnique[] = [],
   ): void {
     const ctx = this.getAudioContext();
     // ✅ FIX: Используем Tone.now() вместо ctx.currentTime (рассинхрон!)
     const time = startTime ?? Tone.now() + 0.05;
 
     try {
-      const osc1 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
-      osc1.type = 'triangle';
-      osc1.frequency.setValueAtTime(freq, time);
-      gain1.gain.setValueAtTime(0, time);
-      gain1.gain.linearRampToValueAtTime(velocity * 0.95, time + 0.01);
-      gain1.gain.exponentialRampToValueAtTime(0.001, time + duration);
-      osc1.connect(gain1);
-      Tone.connect(gain1 as any, this.channels.guitar);
-      osc1.start(time);
-      osc1.stop(time + duration + 0.05);
-      this.trackOscillator(osc1);
+      const slide = techniques.find((item): item is Extract<GuitarTechnique, { type: 'slide' }> =>
+        item.type === 'slide',
+      );
+      const bend = techniques.find((item): item is Extract<GuitarTechnique, { type: 'bend' }> =>
+        item.type === 'bend',
+      );
+      const vibrato = techniques.find((item): item is Extract<GuitarTechnique, { type: 'vibrato' }> =>
+        item.type === 'vibrato',
+      );
+      const harmonic = techniques.find((item): item is Extract<GuitarTechnique, { type: 'harmonic' }> =>
+        item.type === 'harmonic',
+      );
+      const isHarmonic = techniques.some(item => item.type === 'harmonic');
+      const isPalmMuted = techniques.some(item => item.type === 'palm-mute');
+      const isLegato = techniques.some(item =>
+        item.type === 'hammer-on' || item.type === 'pull-off' || item.type === 'legato',
+      );
+      const audibleDuration = isPalmMuted ? Math.max(0.04, duration * 0.55) : duration;
+      const transitionDuration = Math.min(0.08, audibleDuration * 0.3);
+      const harmonicFrequency = harmonic?.semitoneOffset === undefined
+        ? freq
+        : freq * Math.pow(2, harmonic.semitoneOffset / 12);
+      const targetFrequency = slide
+        ? 440 * Math.pow(2, (slide.toMidi - 69) / 12)
+        : harmonicFrequency;
+      const startFrequency = slide
+        ? 440 * Math.pow(2, (slide.fromMidi - 69) / 12)
+        : bend
+          ? harmonicFrequency * Math.pow(2, (bend.direction === 'up' ? -bend.amount : bend.amount) / 12)
+          : harmonicFrequency;
+      const outputFilter = isPalmMuted ? ctx.createBiquadFilter() : null;
 
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.type = 'sawtooth';
-      osc2.frequency.setValueAtTime(freq * 2, time);
-      gain2.gain.setValueAtTime(0, time);
-      gain2.gain.linearRampToValueAtTime(velocity * 0.3, time + 0.01);
-      gain2.gain.exponentialRampToValueAtTime(0.001, time + duration * 0.8);
-      osc2.connect(gain2);
-      Tone.connect(gain2 as any, this.channels.guitar);
-      osc2.start(time);
-      osc2.stop(time + duration * 0.8 + 0.05);
-      this.trackOscillator(osc2);
+      if (outputFilter) {
+        outputFilter.type = 'lowpass';
+        outputFilter.frequency.setValueAtTime(1100, time);
+        outputFilter.Q.setValueAtTime(0.7, time);
+        Tone.connect(outputFilter as any, this.channels.guitar);
+        this.filters.push(outputFilter);
+      }
 
-      const osc3 = ctx.createOscillator();
-      const gain3 = ctx.createGain();
-      osc3.type = 'sine';
-      osc3.frequency.setValueAtTime(freq * 1.25, time);
-      gain3.gain.setValueAtTime(0, time);
-      gain3.gain.linearRampToValueAtTime(velocity * 0.2, time + 0.01);
-      gain3.gain.exponentialRampToValueAtTime(0.001, time + duration * 0.6);
-      osc3.connect(gain3);
-      Tone.connect(gain3 as any, this.channels.guitar);
-      osc3.start(time);
-      osc3.stop(time + duration * 0.6 + 0.05);
-      this.trackOscillator(osc3);
+      const oscillatorSpecs = [
+        { frequencyMultiplier: 1, level: isHarmonic ? 0.28 : 0.95 },
+        { frequencyMultiplier: 2, level: isHarmonic ? 0.45 : 0.3 },
+        { frequencyMultiplier: isHarmonic ? 3 : 1.25, level: 0.2 },
+      ];
+
+      oscillatorSpecs.forEach((spec, index) => {
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const noteEnd = time + audibleDuration * (index === 0 ? 1 : index === 1 ? 0.8 : 0.6);
+        const attackDuration = Math.min(isLegato ? 0.003 : 0.01, audibleDuration * 0.2);
+        const baseFrequency = startFrequency * spec.frequencyMultiplier;
+        const endFrequency = targetFrequency * spec.frequencyMultiplier;
+
+        oscillator.type = isHarmonic ? 'sine' : index === 0 ? 'triangle' : index === 1 ? 'sawtooth' : 'sine';
+        oscillator.frequency.setValueAtTime(baseFrequency, time);
+        if (Math.abs(baseFrequency - endFrequency) > 0.01) {
+          oscillator.frequency.linearRampToValueAtTime(endFrequency, time + transitionDuration);
+        }
+        if (vibrato) {
+          const vibratoStart = time + transitionDuration;
+          const vibratoDuration = Math.max(0.01, noteEnd - vibratoStart);
+          const depth = Math.max(0, Math.min(2, vibrato.depth));
+          const rate = Math.max(1, Math.min(10, vibrato.rate));
+          const curve = new Float32Array(128);
+          for (let sample = 0; sample < curve.length; sample++) {
+            const progress = sample / (curve.length - 1);
+            const semitones = Math.sin(progress * vibratoDuration * rate * Math.PI * 2) * depth / 12;
+            curve[sample] = endFrequency * Math.pow(2, semitones);
+          }
+          oscillator.frequency.setValueAtTime(endFrequency, vibratoStart);
+          oscillator.frequency.setValueCurveAtTime(curve, vibratoStart, vibratoDuration);
+        }
+
+        gain.gain.setValueAtTime(0, time);
+        gain.gain.linearRampToValueAtTime(velocity * spec.level * (isLegato ? 0.85 : 1), time + attackDuration);
+        gain.gain.exponentialRampToValueAtTime(0.001, noteEnd);
+        oscillator.connect(gain);
+        if (outputFilter) {
+          gain.connect(outputFilter);
+        } else {
+          Tone.connect(gain as any, this.channels.guitar);
+        }
+        oscillator.start(time);
+        oscillator.stop(noteEnd + 0.05);
+        this.trackOscillator(oscillator);
+      });
+
+      if (outputFilter) {
+        const disconnectDelay = Math.max(0, (time + audibleDuration + 0.1 - Tone.now()) * 1000);
+        const timeout = window.setTimeout(() => {
+          outputFilter.disconnect();
+          const filterIndex = this.filters.indexOf(outputFilter);
+          if (filterIndex !== -1) this.filters.splice(filterIndex, 1);
+          const timeoutIndex = this.timeouts.indexOf(timeout);
+          if (timeoutIndex !== -1) this.timeouts.splice(timeoutIndex, 1);
+        }, disconnectDelay);
+        this.timeouts.push(timeout);
+      }
     } catch (err) {
       console.error('Ошибка воспроизведения гитарной ноты:', err);
     }
@@ -498,7 +619,7 @@ public async playBackingTrack(
   const guitarVelocity = Math.min(1, backingLevel * 1.15);
   this.stopBackingTrack();
   const generation = this.backingTrackGeneration;
-  await Tone.start();
+  await this.init();
   if (generation !== this.backingTrackGeneration) return;
   const beatSeconds = 60 / bpm;
   let bar = 0;
@@ -594,6 +715,11 @@ private getBackingChord(chordName: string): { rootName: string; intervals: numbe
       try { osc.stop(); osc.disconnect(); } catch(_) {}
     });
     this.oscillators = [];
+
+    this.filters.forEach(filter => {
+      try { filter.disconnect(); } catch (_) {}
+    });
+    this.filters = [];
 
     this.timeouts.forEach(clearTimeout);
     this.timeouts = [];

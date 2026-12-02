@@ -179,8 +179,20 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
           const y = startY + note.string * stringSpacing;
           const isActive = index === activeStep;
           const isAccent = note.accent;
+          const techniqueTypes = note.techniques?.map(technique => technique.type) ?? [];
           const isMuted = note.technique === 'mute' || note.technique === 'ghost';
-          const isLegato = note.technique === 'hammer' || note.technique === 'pull';
+          const isHammerOn = note.technique === 'hammer' || techniqueTypes.includes('hammer-on');
+          const isPullOff = note.technique === 'pull' || techniqueTypes.includes('pull-off');
+          const isLegato = note.technique === 'hammer' || note.technique === 'pull' ||
+            techniqueTypes.includes('hammer-on') || techniqueTypes.includes('pull-off') ||
+            techniqueTypes.includes('legato');
+          const techniqueLabel = [
+            isHammerOn ? 'h' : '',
+            isPullOff ? 'p' : '',
+            techniqueTypes.includes('legato') && !isHammerOn && !isPullOff ? 'leg.' : '',
+            techniqueTypes.includes('harmonic') ? 'harm.' : '',
+            techniqueTypes.includes('palm-mute') ? 'P.M.' : '',
+          ].filter(Boolean).join(' ');
           
           // Получаем информацию о длительности
           const durationInfo = getDurationInfo(note.duration || 'quarter');
@@ -293,7 +305,7 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
               {showFretNumbers ? (
                 <text 
                   x={x} y={y + (compact ? 5 : 6)} 
-                  fill={isActive ? 'var(--text-primary)' : (isLegato ? '#9be9bd' : (note.technique !== 'none' && note.technique !== 'mute' ? durationColor : 'var(--text-primary)'))}
+                  fill={isActive ? 'var(--text-primary)' : (isLegato ? '#9be9bd' : (note.technique && note.technique !== 'none' && note.technique !== 'mute' ? durationColor : techniqueTypes.length > 0 ? durationColor : 'var(--text-primary)'))}
                   fontSize={isActive ? "20" : "18"} 
                   fontWeight={900} 
                   fontFamily="monospace" 
@@ -306,14 +318,26 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
               )}
 
               {/* Техники */}
-              {note.technique === 'vibrato' && (
+              {(note.technique === 'vibrato' || techniqueTypes.includes('vibrato')) && (
                 <path d={`M ${x-8} ${y-18} Q ${x-4} ${y-22} ${x} ${y-18} T ${x+8} ${y-18}`} fill="transparent" stroke="var(--accent)" strokeWidth="2"/>
               )}
-              {note.technique === 'slide' && (
+              {(note.technique === 'slide' || techniqueTypes.includes('slide')) && (
                 <line x1={x-15} y1={y-8} x2={x-5} y2={y-15} stroke="var(--text-primary)" strokeWidth="2"/>
               )}
-              {note.technique === 'bend' && (
+              {(note.technique === 'bend' || techniqueTypes.includes('bend')) && (
                 <path d={`M ${x} ${y-15} Q ${x+5} ${y-25} ${x+12} ${y-25}`} fill="transparent" stroke="var(--text-primary)" strokeWidth="2" markerEnd="url(#arrow)"/>
+              )}
+              {techniqueLabel && (
+                <text
+                  x={x + noteSize / 2 + 3}
+                  y={y - noteSize / 2}
+                  fill="var(--text-primary)"
+                  fontSize="10"
+                  fontWeight="700"
+                  fontFamily="monospace"
+                >
+                  {techniqueLabel}
+                </text>
               )}
             </g>
           );

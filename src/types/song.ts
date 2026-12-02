@@ -26,7 +26,8 @@ export type FretLabGenre =
   | 'Groove Metal'
   | 'Blues'
   | 'Blues Rock'
-  | 'Funk';
+  | 'Funk'
+  | 'Classical';
 
 export type TrackId = 'chords' | 'melody' | 'bass' | 'drums';
 
@@ -46,13 +47,24 @@ export interface ChordBeatEvent extends MusicBeatEvent {
   inversion?: number;
 }
 
+export type GuitarTechnique =
+  | { type: 'bend'; amount: number; direction: 'up' | 'down' }
+  | { type: 'vibrato'; depth: number; rate: number }
+  | { type: 'hammer-on' }
+  | { type: 'pull-off' }
+  | { type: 'slide'; fromMidi: number; toMidi: number }
+  | { type: 'harmonic'; kind: 'natural' | 'artificial'; fret?: number; semitoneOffset?: number }
+  | { type: 'palm-mute' }
+  | { type: 'legato' };
+
 export interface MelodyBeatEvent extends MusicBeatEvent {
   track: 'melody';
   pitch: string;
   string: number;
   fret: number | null;
   isRest: boolean;
-  articulation?: 'none' | 'slide' | 'hammer' | 'pull' | 'bend' | 'vibrato';
+  articulation?: 'none' | 'slide' | 'hammer' | 'pull' | 'bend' | 'vibrato' | 'harmonic' | 'palm-mute';
+  techniques?: GuitarTechnique[];
   accent?: boolean;
   duration?: string;
 }

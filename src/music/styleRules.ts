@@ -7,7 +7,7 @@ export interface StyleRule {
   harmonicDensity: 'sparse' | 'medium' | 'dense';
   melodyDensity: 'low' | 'medium' | 'high';
   bassPattern: 'root-fifth' | 'eighths' | 'walking' | 'syncopated' | 'pedal' | 'gallop';
-  drumPattern: 'rock' | 'hard-rock' | 'metal' | 'thrash' | 'groove' | 'blues' | 'funk';
+  drumPattern: 'rock' | 'hard-rock' | 'metal' | 'thrash' | 'groove' | 'blues' | 'funk' | 'none';
   humanizationBeats: number;
   chordExtensionBias: 'triads' | 'sevenths' | 'ninths';
   phraseLengthBars: 2 | 4 | 8;
@@ -26,6 +26,7 @@ export const STYLE_RULES: Record<FretLabGenre, StyleRule> = {
   Blues: { genre: 'Blues', bpmRange: { min: 70, max: 110 }, feel: 'shuffle', harmonicDensity: 'medium', melodyDensity: 'medium', bassPattern: 'walking', drumPattern: 'blues', humanizationBeats: 0.026, chordExtensionBias: 'sevenths', phraseLengthBars: 2, melodyDensityPerBar: { min: 2, max: 3 }, pauseAfterPhraseBeats: 1.5, vibratoOnPhraseEnd: true, bendUsage: 'frequent' },
   'Blues Rock': { genre: 'Blues Rock', bpmRange: { min: 85, max: 125 }, feel: 'shuffle', harmonicDensity: 'medium', melodyDensity: 'high', bassPattern: 'walking', drumPattern: 'blues', humanizationBeats: 0.022, chordExtensionBias: 'sevenths', phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 4 }, pauseAfterPhraseBeats: 1.5, vibratoOnPhraseEnd: true, bendUsage: 'frequent' },
   Funk: { genre: 'Funk', bpmRange: { min: 95, max: 125 }, feel: 'straight', harmonicDensity: 'dense', melodyDensity: 'medium', bassPattern: 'syncopated', drumPattern: 'funk', humanizationBeats: 0.018, chordExtensionBias: 'ninths', phraseLengthBars: 2, melodyDensityPerBar: { min: 4, max: 6 }, pauseAfterPhraseBeats: 0.5, vibratoOnPhraseEnd: false, bendUsage: 'none' },
+  Classical: { genre: 'Classical', bpmRange: { min: 70, max: 140 }, feel: 'straight', harmonicDensity: 'medium', melodyDensity: 'medium', bassPattern: 'root-fifth', drumPattern: 'none', humanizationBeats: 0.008, chordExtensionBias: 'triads', phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 5 }, pauseAfterPhraseBeats: 1.5, vibratoOnPhraseEnd: true, bendUsage: 'none' },
 };
 
 export function getStyleRule(genre: FretLabGenre): StyleRule {

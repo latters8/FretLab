@@ -649,7 +649,12 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       beatStart: note.beatStart,
       beatDuration: note.durationBeats,
       duration: note.duration,
-      technique: note.articulation,
+      technique: note.articulation === 'harmonic'
+        ? 'none'
+        : note.articulation === 'palm-mute'
+          ? 'none'
+          : note.articulation,
+      techniques: note.techniques ?? [],
       accent: note.accent,
       velocity: note.velocity,
     }));
@@ -710,7 +715,12 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
         beatStart: note.beatStart,
         beatDuration: note.durationBeats,
         duration: note.duration ?? '8n',
-        technique: note.articulation,
+        technique: note.articulation === 'harmonic'
+          ? 'none'
+          : note.articulation === 'palm-mute'
+            ? 'none'
+            : note.articulation,
+        techniques: note.techniques ?? [],
         accent: note.accent,
         velocity: note.velocity,
       })),
@@ -749,7 +759,12 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
         beatStart: note.beatStart,
         beatDuration: note.durationBeats,
         duration: note.duration ?? '8n',
-        technique: note.articulation,
+        technique: note.articulation === 'harmonic'
+          ? 'none'
+          : note.articulation === 'palm-mute'
+            ? 'none'
+            : note.articulation,
+        techniques: note.techniques ?? [],
         accent: note.accent,
         velocity: note.velocity,
       })),
@@ -838,6 +853,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
           freq,
           duration,
           velocity,
+          techniques: note.techniques ?? [],
           barIndex: Math.floor(note.beatStart / beatsPerBar)
         });
 
@@ -908,11 +924,12 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       if (value.type === 'chord') {
         audioManager.playGuitarChord(value.notes, value.duration, time);
       } else if (value.type === 'solo_web_audio') {
-        audioManager.playGuitarNote(
+        audioManager.playGuitarNoteWithTechniques(
           value.freq,
           value.duration,
           time + 0.05,
-          value.velocity
+          value.velocity,
+          value.techniques,
         );
       } else if (value.type === 'drum') {
         audioManager.playDrumHit(value.drum, time, value.velocity);
@@ -1100,7 +1117,7 @@ const totalBars = progression.length || 4;
               }}
               aria-label="Arrangement genre"
             >
-              {['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues', 'Blues Rock', 'Funk'].map(name =>
+              {['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues', 'Blues Rock', 'Funk', 'Classical'].map(name =>
                 <option key={name} value={name}>{name}</option>
               )}
             </select>
