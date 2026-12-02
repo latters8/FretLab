@@ -8,7 +8,7 @@ import { getChordIntervals } from '../utils/chordMath';
 
 describe('chord voicing engines', () => {
   it('generates at least five canonical chord shapes in under 100 ms per type', () => {
-    expect(CANONICAL_CHORD_TYPES).toHaveLength(42);
+    expect(CANONICAL_CHORD_TYPES).toHaveLength(43);
     const failures: string[] = [];
 
     CANONICAL_CHORD_TYPES.forEach(type => {
@@ -73,6 +73,20 @@ describe('chord voicing engines', () => {
       generateVoicings(name).map(voicing => voicing.frets.join('-')).sort().join('|'),
     );
     expect(voicingSignatures[1]).not.toBe(voicingSignatures[2]);
+  });
+
+  it('keeps Lydian major 9 sharp 11 and major 13 voicings distinct', () => {
+    expect(getChordIntervals('Cmaj9#11')).toEqual([0, 4, 7, 11, 14, 18]);
+    expect(getChordIntervals('Cmaj13')).toEqual([0, 4, 7, 11, 14, 21]);
+
+    const lydian = generateVoicings('Cmaj9#11')
+      .map(voicing => voicing.frets.join('-'))
+      .sort();
+    const major13 = generateVoicings('Cmaj13')
+      .map(voicing => voicing.frets.join('-'))
+      .sort();
+
+    expect(lydian.join('|')).not.toBe(major13.join('|'));
   });
 
   it('orders voicings by minimum pitch movement', () => {

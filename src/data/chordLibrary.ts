@@ -216,6 +216,7 @@ const CHORD_FAMILIES: {
   { suffix: 'maj9', intervals: [0, 4, 7, 11, 14], degrees: [0, 2, 4, 6, 1], quality: 'major' },
   { suffix: 'maj11', intervals: [0, 4, 7, 11, 14, 17], degrees: [0, 2, 4, 6, 1, 3], quality: 'major' },
   { suffix: 'maj9#11', intervals: [0, 4, 7, 11, 14, 18], degrees: [0, 2, 4, 6, 1, 3], quality: 'major' },
+  { suffix: 'maj13', intervals: [0, 4, 7, 11, 14, 21], degrees: [0, 2, 4, 6, 1, 5], quality: 'major' },
   { suffix: 'maj7b9', intervals: [0, 4, 7, 11, 13], degrees: [0, 2, 4, 6, 1], quality: 'major' },
   { suffix: 'maj6', intervals: [0, 4, 7, 9], degrees: [0, 2, 4, 5], quality: 'major' },
   { suffix: '6/9', intervals: [0, 4, 7, 9, 14], degrees: [0, 2, 4, 5, 1], quality: 'major' },

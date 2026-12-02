@@ -85,6 +85,7 @@ export const CHORD_TYPES: ChordTypeDefinition[] = [
   canonicalType('minor11', 'm11', 'Minor 11', 'extended', [0, 3, 7, 10, 14, 17], 'minor', 4, 'Modal jazz and neo-soul', ['dorian']),
   canonicalType('dominant13', '13', 'Dominant 13', 'extended', [0, 4, 7, 10, 21], 'dominant', 4, 'Jazz and funk', ['mixolydian']),
   canonicalType('major13', 'maj13', 'Major 13', 'extended', [0, 4, 7, 11, 14, 21], 'major', 5, 'Extended major harmony', ['major', 'lydian']),
+  canonicalType('majorLydian9Sharp11', 'maj9#11', 'Major 9 #11', 'extended', [0, 4, 7, 11, 14, 18], 'major', 4, 'Lydian major harmony', ['lydian']),
   canonicalType('minor13', 'm13', 'Minor 13', 'extended', [0, 3, 7, 10, 14, 21], 'minor', 5, 'Extended minor harmony', ['dorian']),
   canonicalType('sixNine', '6/9', '6/9', 'extended', [0, 4, 7, 9, 14], 'major', 3, 'Jazz, soul, and pop', ['major', 'lydian']),
   canonicalType('dominantFlat9', '7b9', '7b9', 'extended', [0, 4, 7, 10, 13], 'dominant', 4, 'Phrygian dominant cadence', ['phrygian-dominant']),
@@ -107,7 +108,6 @@ export const CHORD_TYPES: ChordTypeDefinition[] = [
   canonicalType('diminishedMajor7', 'dim(maj7)', 'dim(maj7)', 'special', [0, 3, 6, 11], 'diminished', 5, 'Chromatic and cinematic harmony', ['diminished-whole-half']),
 
   legacyType('legacyMajor11', 'maj11', 'maj11', [0, 4, 7, 11, 14, 17], 'major'),
-  legacyType('legacyMajorSharp11', 'maj9#11', 'maj9#11', [0, 4, 7, 11, 14, 18], 'major'),
   legacyType('legacyMajorFlat9', 'maj7b9', 'maj7b9', [0, 4, 7, 11, 13], 'major'),
   legacyType('legacyMinorFlat9', 'm7b9', 'm7b9', [0, 3, 7, 10, 13], 'minor'),
   legacyType('legacyMinorFlat5Nine', 'm9b5', 'm9b5', [0, 3, 6, 10, 14], 'diminished'),
