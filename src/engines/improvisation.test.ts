@@ -66,4 +66,16 @@ describe('PhraseEchoEngine', () => {
       .toEqual(generateEchoPhrase('Dm7', 'dorian', 3, 'abc'));
     expect(generateEchoPhrase('Cmaj7', 'major', 5, 'test').at(-1)?.isRest).toBe(true);
   });
+
+  it('varies beginner phrase rhythms across seeds without losing repeatability', () => {
+    const rhythmSignatures = Array.from({ length: 32 }, (_, seed) =>
+      generateEchoPhrase('Cmaj7', 'major', 1, String(seed))
+        .map(note => `${note.isRest ? 'r' : 'n'}:${note.durationBeats}`)
+        .join(','),
+    );
+
+    expect(new Set(rhythmSignatures).size).toBeGreaterThan(8);
+    expect(generateEchoPhrase('Cmaj7', 'major', 1, 'variation-seed'))
+      .toEqual(generateEchoPhrase('Cmaj7', 'major', 1, 'variation-seed'));
+  });
 });

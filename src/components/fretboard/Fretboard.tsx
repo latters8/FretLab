@@ -28,6 +28,10 @@ const INTERVAL_MAP = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7'
 
 type DisplayMode = 'notes' | 'intervals' | 'caged' | 'clean';
 
+interface FretboardProps {
+  practiceMode?: boolean;
+}
+
 const DISPLAY_MODES: { value: DisplayMode; label: string }[] = [
   { value: 'notes', label: '🎵 Notes' },
   { value: 'intervals', label: '🔢 Intervals' },
@@ -35,12 +39,12 @@ const DISPLAY_MODES: { value: DisplayMode; label: string }[] = [
   { value: 'clean', label: '⏺ Clean' },
 ];
 
-const Fretboard: React.FC = () => {
+const Fretboard: React.FC<FretboardProps> = ({ practiceMode = false }) => {
   const { t, locale } = useTranslation();
   const { keyNote, mode, getScaleNotes, setKeyNote, setMode } = useMusic();
   const [selectedScaleId, setSelectedScaleId] = useState<string>(() => LEGACY_SCALE_IDS[mode] ?? 'minor');
   const [practiceScaleRoot, setPracticeScaleRoot] = useState(keyNote);
-  const [practiceOpen, setPracticeOpen] = useState(false);
+  const practiceOpen = practiceMode;
   const [activePracticeChord, setActivePracticeChord] = useState('Cmaj7');
   const [targetPosition, setTargetPosition] = useState(5);
   const [showPassingNotes, setShowPassingNotes] = useState(false);
@@ -216,15 +220,6 @@ padding: isMobile ? '12px' : '16px',
         <span className="fl-section-label" style={{ color: 'var(--accent)', fontSize: '13px', letterSpacing: '1px' }}>
           {t.fretboard.title}
         </span>
-        <Button
-          variant="primary"
-          active={practiceOpen}
-          size="sm"
-          onClick={() => setPracticeOpen(value => !value)}
-          aria-pressed={practiceOpen}
-        >
-          {practiceOpen ? (locale === 'ru' ? 'Закрыть практику' : 'Close practice') : (locale === 'ru' ? 'Практика · Импровизация' : 'Practice · Improvise')}
-        </Button>
       </div>
 
       {/* ── Controls row (single row on desktop) ── */}

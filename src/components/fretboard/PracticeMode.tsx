@@ -340,11 +340,11 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
             {index + 1}. {chord}
           </button>
         ))}
-        <label style={{ display: 'grid', gap: 5, minWidth: 130 }}>
-          <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <span style={{ fontSize: 13, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
             {isRu ? 'Позиция грифа' : 'Fretboard position'}
           </span>
-          <select value={targetPosition} onChange={event => onTargetPositionChange(Number(event.target.value))} style={selectStyle}>
+          <select value={targetPosition} onChange={event => onTargetPositionChange(Number(event.target.value))} style={{ ...selectStyle, minWidth: 132 }}>
             <option value="-1">
               {isRu ? 'Весь гриф · 0–24' : 'Full fretboard · 0–24'}
             </option>
@@ -411,11 +411,24 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
               ? 'Start with the green chord tones. The full fretboard 0–24 is shown; passing and outside notes are hidden.'
               : `Start with the green chord tones. The fretboard shows one position (${targetPosition}–${targetPosition + 4}); passing and outside notes are hidden.`}
         </p>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, color: 'var(--text-secondary)' }}>
+        <label style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 9,
+          marginTop: 8,
+          padding: '8px 10px',
+          border: '1px solid var(--accent)',
+          borderRadius: 8,
+          background: 'var(--bg-primary)',
+          color: 'var(--text-primary)',
+          fontWeight: 700,
+          cursor: 'pointer',
+        }}>
           <input
             type="checkbox"
             checked={showPassingNotes}
             onChange={event => onShowPassingNotesChange(event.target.checked)}
+            style={{ width: 18, height: 18, margin: 0, accentColor: 'var(--accent)', cursor: 'pointer' }}
           />
           {isRu ? 'Показать проходящие ноты и напряжения' : 'Show passing notes and tensions'}
         </label>

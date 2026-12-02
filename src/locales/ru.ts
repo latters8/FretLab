@@ -26,6 +26,7 @@ export const ru = {
   },
 nav: {
     fretboard: 'Гриф гитары',
+    improvisation: 'Импровизация',
     dictionary: 'Словарь аккордов',
     autotab: 'Генератор соло',
     rig: 'Гитарный процессор',

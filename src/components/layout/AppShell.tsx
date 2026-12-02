@@ -19,15 +19,59 @@ import { RigPanel } from '../FretLabRig/RigPanel';
 import { useMusic } from '../../context/MusicContext';
 import { useTranslation } from '../../context/LocaleContext';
 
-type ModuleType = 'engine' | 'dictionary' | 'autotab' | 'rig' | 'practice' | 'gameroom' | 'earTrainer' | 'phraseDetector';
+type ModuleType = 'engine' | 'improvisation' | 'dictionary' | 'autotab' | 'rig' | 'practice' | 'gameroom' | 'earTrainer' | 'phraseDetector';
+
+const MODULE_SLUGS: Record<ModuleType, string> = {
+  engine: 'fretboard',
+  improvisation: 'improvisation',
+  dictionary: 'chord-dictionary',
+  autotab: 'solo-generator',
+  rig: 'guitar-processor',
+  practice: 'practice',
+  gameroom: 'games',
+  earTrainer: 'ear-trainer',
+  phraseDetector: 'phrase-detector',
+};
+
+const MODULES_BY_SLUG: Record<string, ModuleType> = {
+  fretboard: 'engine',
+  improvisation: 'improvisation',
+  'chord-dictionary': 'dictionary',
+  'solo-generator': 'autotab',
+  'guitar-processor': 'rig',
+  practice: 'practice',
+  games: 'gameroom',
+  'ear-trainer': 'earTrainer',
+  'phrase-detector': 'phraseDetector',
+};
+
+const getModuleFromHash = (): ModuleType =>
+  MODULES_BY_SLUG[window.location.hash.slice(1)] ?? 'engine';
+
+const updateModuleHash = (module: ModuleType) => {
+  const hash = `#${MODULE_SLUGS[module]}`;
+  if (window.location.hash !== hash) {
+    window.history.pushState(null, '', hash);
+  }
+};
 
 const AppShell: React.FC = () => {
   const { t, locale } = useTranslation();
-  const [activeModule, setActiveModule] = useState<ModuleType>('engine');
+  const [activeModule, setActiveModule] = useState<ModuleType>(getModuleFromHash);
   const [aiTargetChord, setAiTargetChord] = useState<string | null>(null);
   const [isTransitioning, setIsTransitioning] = useState(false);
 
   const { setBpm } = useMusic();
+
+  useEffect(() => {
+    const syncModuleFromHash = () => setActiveModule(getModuleFromHash());
+    window.addEventListener('hashchange', syncModuleFromHash);
+    window.addEventListener('popstate', syncModuleFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncModuleFromHash);
+      window.removeEventListener('popstate', syncModuleFromHash);
+    };
+  }, []);
 
   const handleAIAction = useCallback((action: any) => {
     if (!action) return;
@@ -35,6 +79,7 @@ const AppShell: React.FC = () => {
     console.log('🔊 AppShell received action:', action);
 
     const switchModule = (module: ModuleType) => {
+      updateModuleHash(module);
       setIsTransitioning(true);
       setTimeout(() => {
         setActiveModule(module);
@@ -106,11 +151,12 @@ case 'OPEN_ENGINE':
 
   useEffect(() => {
     const handleKeyPress = (e: KeyboardEvent) => {
-if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '8') {
+      if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '9') {
         e.preventDefault();
-        const modules: ModuleType[] = ['engine', 'dictionary', 'autotab', 'rig', 'practice', 'gameroom', 'earTrainer', 'phraseDetector'];
+        const modules: ModuleType[] = ['engine', 'improvisation', 'dictionary', 'autotab', 'rig', 'practice', 'gameroom', 'earTrainer', 'phraseDetector'];
         const index = parseInt(e.key) - 1;
         if (index < modules.length) {
+          updateModuleHash(modules[index]);
           setActiveModule(modules[index]);
         }
       }
@@ -124,11 +170,13 @@ if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '8') {
   }, []);
 
   const handleModuleClick = (module: ModuleType) => {
+    updateModuleHash(module);
     setActiveModule(module);
   };
 
   const NAV_MODULES: Record<ModuleType, { icon: string; title: string; mobileTitle: string }> = {
     engine: { icon: '🎸', title: t.nav.fretboard, mobileTitle: locale === 'ru' ? 'Гриф' : 'Fretboard' },
+    improvisation: { icon: '🎼', title: t.nav.improvisation, mobileTitle: locale === 'ru' ? 'Импровизация' : 'Improvise' },
     dictionary: { icon: '◆', title: t.nav.dictionary, mobileTitle: locale === 'ru' ? 'Аккорды' : 'Chords' },
     autotab: { icon: '♫', title: t.nav.autotab, mobileTitle: locale === 'ru' ? 'Соло' : 'Solo' },
     rig: { icon: '≋', title: t.nav.rig, mobileTitle: locale === 'ru' ? 'Риг' : 'Rig' },
@@ -141,6 +189,7 @@ if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '8') {
   const pageDescriptions: Record<ModuleType, string> = locale === 'ru'
     ? {
       engine: 'Изучайте ноты и гаммы на грифе, настраивайте тональность и сразу слышите результат.',
+      improvisation: 'Тренируйтесь импровизировать на грифе: выбирайте аккорды, гаммы и слушайте эхо-фразы.',
       dictionary: 'Находите аппликатуры, сравнивайте варианты и собирайте аккорды для своей музыки.',
       autotab: 'Создавайте гитарные фразы и аранжировки, настраивая стиль, гармонию и звучание.',
       rig: 'Соберите цепочку эффектов и настройте звучание гитары под свой стиль.',
@@ -151,6 +200,7 @@ if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '8') {
     }
     : {
       engine: 'Explore notes and scales across the fretboard, choose a key, and hear what you are learning.',
+      improvisation: 'Practice improvising on the fretboard: choose chords and scales, then listen to echo phrases.',
       dictionary: 'Find chord voicings, compare shapes, and build a vocabulary for your music.',
       autotab: 'Create guitar phrases and arrangements, then shape the style, harmony, and sound.',
       rig: 'Build an effects chain and shape your guitar tone to fit the way you play.',
@@ -208,7 +258,20 @@ if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '8') {
           </main>
         );
 
-case 'dictionary':
+      case 'improvisation':
+        return (
+          <main className="center-column">
+            <section className="page-context" aria-label={NAV_MODULES.improvisation.title}>
+              <p className="page-context__eyebrow">{NAV_MODULES.improvisation.title}</p>
+              <p className="page-context__description">{pageDescriptions.improvisation}</p>
+            </section>
+            <div className="fretboard-scroll-wrapper">
+              <Fretboard practiceMode />
+            </div>
+          </main>
+        );
+
+     case 'dictionary':
         return (
           <main className="center-column">
             <section className="page-context" aria-label={NAV_MODULES.dictionary.title}>
@@ -296,6 +359,11 @@ const seoByModule: Record<ModuleType, { title: string; description: string; keyw
       description: t.seo.engineDesc,
       keywords: 'fretboard, guitar, notes, scales, гриф гитары, ноты на грифе',
     },
+    improvisation: {
+      title: t.nav.improvisation,
+      description: pageDescriptions.improvisation,
+      keywords: 'guitar improvisation, fretboard practice, импровизация на гитаре, практика грифа',
+    },
 dictionary: {
       title: t.seo.dictionaryTitle,
       description: t.seo.dictionaryDesc,
@@ -353,7 +421,8 @@ dictionary: {
           </div>
 
           <nav className="bottom-nav" aria-label={locale === 'ru' ? 'Основная навигация' : 'Main navigation'}>
-{renderNavIcon('engine')}
+            {renderNavIcon('engine')}
+            {renderNavIcon('improvisation')}
             {renderNavIcon('dictionary')}
             {renderNavIcon('autotab')}
             {renderNavIcon('rig')}
@@ -363,7 +432,7 @@ dictionary: {
             {renderNavIcon('phraseDetector')}
             <div className="sidebar-footer desktop-only">
               <span className="version-text">v2.0.0</span>
-              <span className="shortcut-text">Ctrl+1-8</span>
+              <span className="shortcut-text">Ctrl+1-9</span>
             </div>
           </nav>
         </div>

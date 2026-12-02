@@ -94,8 +94,36 @@ export function generateEchoPhrase(
   const chordCandidates = candidates.filter(note => chordTones.has(note.midi % 12));
   const startPool = chordCandidates.length > 0 ? chordCandidates : candidates;
   let previous = startPool[Math.floor(random() * startPool.length)];
-  const contour = random() < 0.5 ? [1, 1, -1, 1, -1, -1, 1] : [1, -1, 1, 1, -1, 1, -1];
-  const restAfter = Math.ceil(noteCount / 2) - 1;
+  const contours = [
+    [1, 1, -1, -1, 1],
+    [1, -1, 1, -1, 1],
+    [-1, -1, 1, 1, -1],
+    [-1, 1, -1, 1, -1],
+    [1, 1, 1, -1, -1],
+    [-1, -1, -1, 1, 1],
+    [1, -1, -1, 1, 1],
+    [-1, 1, 1, -1, -1],
+  ];
+  const simpleRhythms = [
+    [0.75, 1],
+    [1, 0.75],
+    [0.5, 0.5, 1],
+    [1, 0.5, 0.5],
+    [0.5, 1, 0.5],
+  ];
+  const variedRhythms = [
+    [0.5, 0.5, 1, 1],
+    [0.75, 1.25, 0.5, 1],
+    [1, 0.5, 0.5, 1],
+    [1.5, 0.5, 1],
+    [0.5, 1, 0.5, 1.5],
+    [1.25, 0.75, 0.75, 0.75],
+    [0.75, 0.75, 1.5, 0.5],
+  ];
+  const contour = contours[Math.floor(random() * contours.length)];
+  const rhythmOptions = safeLevel <= 2 ? simpleRhythms : variedRhythms;
+  const rhythm = rhythmOptions[Math.floor(random() * rhythmOptions.length)];
+  const restAfter = Math.floor(random() * (noteCount - 1));
 
   for (let index = 0; index < noteCount; index++) {
     const isEnding = index === noteCount - 1;
@@ -128,12 +156,9 @@ export function generateEchoPhrase(
       pool[0])
       : bestCandidates[Math.floor(random() * bestCandidates.length)];
     previous = selected;
-    const durationChoices = safeLevel <= 2 ? [0.75, 1] : [0.75, 1, 1.25];
     const durationBeats = isEnding
       ? 1.5
-      : safeLevel <= 2
-        ? index % 2 === 0 ? 0.75 : 1
-        : durationChoices[Math.floor(random() * durationChoices.length)];
+      : rhythm[index % rhythm.length];
     notes.push({
       ...selected,
       durationBeats,

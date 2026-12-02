@@ -28,6 +28,7 @@ export const en: LocaleDict = {
   },
 nav: {
     fretboard: 'Fretboard Engine',
+    improvisation: 'Improvisation',
     dictionary: 'Chord Dictionary',
     autotab: 'Solo Generator',
     rig: 'Guitar Processor',
