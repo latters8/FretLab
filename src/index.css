@@ -795,6 +795,10 @@ button, input, select, textarea {
   flex: 1 1 0;
 }
 
+.main-workspace--improvisation .center-column {
+  flex: 0 0 auto;
+}
+
 .main-workspace--autotab .page-context__eyebrow {
   color: var(--accent);
 }

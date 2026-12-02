@@ -265,9 +265,7 @@ case 'OPEN_ENGINE':
               <p className="page-context__eyebrow">{NAV_MODULES.improvisation.title}</p>
               <p className="page-context__description">{pageDescriptions.improvisation}</p>
             </section>
-            <div className="fretboard-scroll-wrapper">
-              <Fretboard practiceMode />
-            </div>
+            <Fretboard practiceMode />
           </main>
         );
 
