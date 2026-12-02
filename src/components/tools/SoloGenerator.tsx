@@ -1143,10 +1143,10 @@ const totalBars = progression.length || 4;
               style={{ width: '84px', minWidth: '84px', borderRadius: '6px' }}
             />
           </label>
-          <select value={keyNote} onChange={e => setKeyNote(e.target.value)} style={{ background: '#111216', color: '#fff', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: '6px', fontWeight: 700 }}>
+          <select value={keyNote} onChange={e => setKeyNote(e.target.value)} style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: '6px', fontWeight: 700 }}>
             {ALL_NOTES.map(n => <option key={n} value={n}>{n}</option>)}
           </select>
-          <select value={mode} onChange={e => setMode(e.target.value as any)} style={{ background: '#111216', color: '#fff', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: '6px', fontWeight: 700, textTransform: 'capitalize' }}>
+          <select value={mode} onChange={e => setMode(e.target.value as any)} style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: '6px', fontWeight: 700, textTransform: 'capitalize' }}>
             <option value="major">Major (Ionian)</option>
             <option value="minor">Minor (Aeolian)</option>
             <option value="harmonic_minor">Harmonic Minor</option>
@@ -1264,8 +1264,8 @@ const totalBars = progression.length || 4;
             setDrumPattern(DrumPatterns[name]);
           }}
           style={{ 
-            background: '#111216', 
-            color: '#fff', 
+            background: 'var(--bg-primary)',
+            color: 'var(--text-primary)',
             border: '1px solid var(--border-color)', 
             padding: '4px 12px', 
             borderRadius: '4px',
@@ -1343,7 +1343,7 @@ const totalBars = progression.length || 4;
 
 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>{t.soloGenerator.tempo}</span>
-          <input type="number" value={bpm} onChange={e => setBpm(Number(e.target.value))} style={{ width: '60px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '4px', color: '#fff', textAlign: 'center', fontWeight: 900 }} />
+          <input type="number" value={bpm} onChange={e => setBpm(Number(e.target.value))} style={{ width: '60px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '4px', color: 'var(--text-primary)', textAlign: 'center', fontWeight: 900 }} />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1352,8 +1352,8 @@ const totalBars = progression.length || 4;
             value={timeSignature.beats}
             onChange={(e) => setTimeSignature({ ...timeSignature, beats: Number(e.target.value) })}
             style={{
-              background: '#111216',
-              color: '#fff',
+              background: 'var(--bg-primary)',
+              color: 'var(--text-primary)',
               border: '1px solid var(--border-color)',
               padding: '6px 8px',
               borderRadius: '6px',
@@ -1370,8 +1370,8 @@ const totalBars = progression.length || 4;
             value={timeSignature.noteValue}
             onChange={(e) => setTimeSignature({ ...timeSignature, noteValue: Number(e.target.value) })}
             style={{
-              background: '#111216',
-              color: '#fff',
+              background: 'var(--bg-primary)',
+              color: 'var(--text-primary)',
               border: '1px solid var(--border-color)',
               padding: '6px 8px',
               borderRadius: '6px',
@@ -1388,7 +1388,7 @@ const totalBars = progression.length || 4;
 
 <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'stretch' }}>
         
-        <div ref={trackContainerRef} style={{ flex: 1, background: '#090a0e', borderRadius: '12px', border: '1px solid var(--border-color)', overflowX: 'auto', position: 'relative', minHeight: `${SVG_HEIGHT}px` }}>
+        <div ref={trackContainerRef} style={{ flex: 1, background: 'var(--bg-panel)', borderRadius: '12px', border: '1px solid var(--border-color)', overflowX: 'auto', position: 'relative', minHeight: `${SVG_HEIGHT}px` }}>
           {soloData ? (
             <>
               <svg width={SVG_WIDTH} height={SVG_HEIGHT} style={{ display: 'block', minWidth: '100%' }}>
@@ -1405,7 +1405,7 @@ const totalBars = progression.length || 4;
                   const isChordActive = activeBar === idx;
                   return (
                     <g key={`bg-${idx}`}>
-                      <rect x={x} y={CHORD_Y} width={BAR_WIDTH} height="40" fill={isChordActive ? "rgba(0,255,157,0.18)" : idx % 2 === 0 ? "rgba(255,255,255,0.02)" : "rgba(255,255,255,0.04)"} />
+                      <rect x={x} y={CHORD_Y} width={BAR_WIDTH} height="40" fill={isChordActive ? "rgba(0,255,157,0.18)" : idx % 2 === 0 ? "rgba(0,0,0,0.02)" : "rgba(0,0,0,0.05)"} />
                       
                       {isChordActive && (
                         <>
@@ -1439,7 +1439,7 @@ const totalBars = progression.length || 4;
                       />
                       <text 
                         x={x + BAR_WIDTH / 2} y={CHORD_Y + 26} 
-                        fill={isChordActive ? "#ffffff" : "var(--accent)"} 
+                        fill={isChordActive ? "var(--text-primary)" : "var(--accent)"}
                         fontSize="22" fontWeight="900" textAnchor="middle"
                         style={{ 
                           cursor: 'pointer', 
@@ -1450,20 +1450,20 @@ const totalBars = progression.length || 4;
                         {chord.name} ▾
                       </text>
 
-                      <line x1={x} y1={CHORD_Y} x2={x} y2={SVG_HEIGHT} stroke={isChordActive ? "rgba(0,255,157,0.4)" : "rgba(255,255,255,0.2)"} strokeWidth={isChordActive ? 3 : 2} />
+                      <line x1={x} y1={CHORD_Y} x2={x} y2={SVG_HEIGHT} stroke={isChordActive ? "rgba(0,255,157,0.4)" : "var(--border-color)"} strokeWidth={isChordActive ? 3 : 2} />
                       
                       {Array.from({ length: timeSignature?.beats || 4 }).map((__, beatIdx) => {
                         if (beatIdx === 0) return null;
                         const beatX = x + beatIdx * BEAT_WIDTH;
-                        return <line key={`beat-${idx}-${beatIdx}`} x1={beatX} y1={CHORD_Y + 40} x2={beatX} y2={SVG_HEIGHT} stroke="rgba(255,255,255,0.05)" strokeWidth="1" strokeDasharray="4 4" />;
+                        return <line key={`beat-${idx}-${beatIdx}`} x1={beatX} y1={CHORD_Y + 40} x2={beatX} y2={SVG_HEIGHT} stroke="var(--border-color)" opacity="0.45" strokeWidth="1" strokeDasharray="4 4" />;
                       })}
                     </g>
                   );
                 })}
                 
-                <line x1={SVG_WIDTH - TRACK_MARGIN_X} y1={CHORD_Y} x2={SVG_WIDTH - TRACK_MARGIN_X} y2={SVG_HEIGHT} stroke="rgba(255,255,255,0.2)" strokeWidth="2" />
+                <line x1={SVG_WIDTH - TRACK_MARGIN_X} y1={CHORD_Y} x2={SVG_WIDTH - TRACK_MARGIN_X} y2={SVG_HEIGHT} stroke="var(--border-color)" strokeWidth="2" />
 
-                <rect x={TRACK_MARGIN_X} y={SOLO_Y - 10} width={SVG_WIDTH - TRACK_MARGIN_X * 2} height="65" fill="rgba(255,255,255,0.01)" rx="4" />
+                <rect x={TRACK_MARGIN_X} y={SOLO_Y - 10} width={SVG_WIDTH - TRACK_MARGIN_X * 2} height="65" fill="var(--bg-primary)" rx="4" />
                 <text x={TRACK_MARGIN_X + 8} y={SOLO_Y + 22} fill="var(--text-muted)" fontSize="10" fontWeight="700" opacity="0.5">SOLO</text>
 
                 {progression.map((_, barIdx) => {
@@ -1476,9 +1476,9 @@ const totalBars = progression.length || 4;
                       <rect 
                         x={x + 4} y={SOLO_Y} 
                         width={BAR_WIDTH - 8} height="55" 
-                        fill={isActive ? 'rgba(0,255,157,0.06)' : 'rgba(255,255,255,0.02)'}
+                        fill={isActive ? 'rgba(0,255,157,0.06)' : 'rgba(0,0,0,0.02)'}
                         rx="4"
-                        stroke={isActive ? 'rgba(0,255,157,0.2)' : 'rgba(255,255,255,0.04)'}
+                        stroke={isActive ? 'rgba(0,255,157,0.2)' : 'var(--border-color)'}
                         strokeWidth={1}
                       />
                       
@@ -1491,7 +1491,7 @@ const totalBars = progression.length || 4;
                             y1={strY}
                             x2={x + BAR_WIDTH - 8}
                             y2={strY}
-                            stroke="rgba(255,255,255,0.06)"
+                            stroke="var(--border-color)"
                             strokeWidth={0.5}
                           />
                         );
@@ -1504,7 +1504,7 @@ const totalBars = progression.length || 4;
                             key={`tune-${barIdx}-${strIdx}`}
                             x={x + 10}
                             y={strY + 3}
-                            fill="rgba(255,255,255,0.15)"
+                            fill="var(--text-muted)"
                             fontSize="6"
                             fontWeight="600"
                             fontFamily="monospace"
@@ -1590,7 +1590,7 @@ const totalBars = progression.length || 4;
                             <text
                               x={noteX}
                               y={noteY + 4}
-                              fill={isNoteActive ? 'var(--accent)' : stemColor}
+                              fill={isNoteActive ? 'var(--text-on-accent)' : 'var(--text-primary)'}
                               fontSize={isNoteActive ? 14 : 12}
                               fontWeight={900}
                               fontFamily="monospace"

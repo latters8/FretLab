@@ -278,7 +278,7 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
                 y={y - noteSize / 2}
                 width={noteSize}
                 height={noteSize}
-                fill={isActive ? '#111216' : `${durationColor}20`}
+                fill={isActive ? 'var(--bg-primary)' : `${durationColor}20`}
                 stroke={durationColor}
                 strokeWidth={isActive ? 1.5 : 1}
                 rx="4"
@@ -293,7 +293,7 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
               {showFretNumbers ? (
                 <text 
                   x={x} y={y + (compact ? 5 : 6)} 
-                  fill={isActive ? 'var(--bg-panel)' : (isLegato ? '#9be9bd' : (note.technique !== 'none' && note.technique !== 'mute' ? durationColor : '#f3f5f2'))}
+                  fill={isActive ? 'var(--text-on-accent)' : (isLegato ? '#9be9bd' : (note.technique !== 'none' && note.technique !== 'mute' ? durationColor : 'var(--text-primary)'))}
                   fontSize={isActive ? "20" : "18"} 
                   fontWeight={900} 
                   fontFamily="monospace" 
@@ -302,7 +302,7 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
                   {isMuted ? '×' : note.fret}
                 </text>
               ) : (
-                <circle cx={x} cy={y} r={isAccent ? 6 : 4} fill={isActive ? "var(--accent)" : "#f3f5f2"} />
+                <circle cx={x} cy={y} r={isAccent ? 6 : 4} fill={isActive ? "var(--accent)" : "var(--text-primary)"} />
               )}
 
               {/* Техники */}

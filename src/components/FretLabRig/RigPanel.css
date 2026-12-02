@@ -688,3 +688,94 @@
   }
 }
 
+body[data-theme="crimson"] .rig-panel {
+  background: var(--bg-panel);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+}
+
+body[data-theme="crimson"] .rig-title,
+body[data-theme="crimson"] .rig-title-name,
+body[data-theme="crimson"] .rig-pedal.on h3 {
+  color: var(--text-primary);
+}
+
+body[data-theme="crimson"] .rig-status,
+body[data-theme="crimson"] .rig-collapsed-strip,
+body[data-theme="crimson"] .rig-uvmeter-label,
+body[data-theme="crimson"] .rig-uvmeter-hint,
+body[data-theme="crimson"] .rig-pedal h3,
+body[data-theme="crimson"] .rig-knob-wrap label,
+body[data-theme="crimson"] .rig-ir-file,
+body[data-theme="crimson"] .rig-bypass {
+  color: var(--text-muted);
+}
+
+body[data-theme="crimson"] .rig-collapse-btn,
+body[data-theme="crimson"] .rig-mod-select,
+body[data-theme="crimson"] .rig-bypass {
+  background: var(--bg-primary);
+  border-color: var(--border-color);
+}
+
+body[data-theme="crimson"] .rig-mod-select {
+  color: #08757d;
+}
+
+body[data-theme="crimson"] .rig-pedal {
+  background: linear-gradient(180deg, var(--bg-secondary), var(--bg-primary));
+  box-shadow: 0 4px 0 var(--bg-root), var(--shadow-sm);
+}
+
+body[data-theme="crimson"] .rig-uvmeter,
+body[data-theme="crimson"] .rig-tuner-display {
+  background: var(--bg-primary);
+  border-color: var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+
+body[data-theme="crimson"] .rig-uv-cell {
+  background: var(--bg-secondary);
+}
+
+body[data-theme="crimson"] .rig-knob-val,
+body[data-theme="crimson"] .rig-tuner-note {
+  color: var(--text-primary);
+}
+
+body[data-theme="crimson"] .rig-ir-name,
+body[data-theme="crimson"] .rig-ir-file:hover {
+  color: #24752d;
+}
+
+body[data-theme="crimson"] .rig-tuner-meta,
+body[data-theme="crimson"] .rig-tuner-footer {
+  color: var(--text-secondary);
+}
+
+body[data-theme="crimson"] .rig-ir-file {
+  border-color: var(--border-color);
+}
+
+body[data-theme="crimson"] .rig-error {
+  color: var(--text-primary);
+}
+
+body[data-theme="crimson"] .rig-error-text strong {
+  color: #a52e38;
+}
+
+body[data-theme="crimson"] .rig-error-text span {
+  color: var(--text-secondary);
+}
+
+body[data-theme="crimson"] .rig-error-dismiss {
+  color: var(--text-muted);
+}
+
+body[data-theme="crimson"] .rig-warning,
+body[data-theme="crimson"] .rig-warning-btn {
+  color: #744700;
+}
+

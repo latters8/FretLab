@@ -238,7 +238,7 @@ disabled={!isPlayingAudio && (isGenerating || !currentLick)}
         </div>
       </div>
 
-<div style={{ padding: effectiveCompact ? '12px' : '24px', overflowX: 'auto', background: '#111216', flex: 1, display: 'flex', alignItems: 'flex-start' }}>
+<div style={{ padding: effectiveCompact ? '12px' : '24px', overflowX: 'auto', background: 'var(--bg-primary)', flex: 1, display: 'flex', alignItems: 'flex-start' }}>
 <TablatureDisplay notes={currentLick ? currentLick.notes : []} activeStep={localActiveStep} isGenerating={isGenerating} compact={effectiveCompact} noteSpacing={effectiveCompact ? 50 : 70} height={effectiveCompact ? 160 : 260} />
       </div>
 
