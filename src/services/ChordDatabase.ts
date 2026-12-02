@@ -1,7 +1,21 @@
+import { parseChord } from '../utils/chordMath';
+
 export interface Voicing {
   name: string;
   baseFret: number;
   frets: (number | 'x')[]; 
+}
+
+export function deduplicateVoicings<T extends { frets: readonly (number | 'x' | null)[] }>(
+  voicings: readonly T[],
+): T[] {
+  const seen = new Set<string>();
+  return voicings.filter(voicing => {
+    const signature = voicing.frets.map(fret => fret === null ? 'x' : fret).join('-');
+    if (seen.has(signature)) return false;
+    seen.add(signature);
+    return true;
+  });
 }
 
 // 📚 БАЗА ОТКРЫТЫХ АККОРДОВ (Оставляем для красоты 0-х ладов)
@@ -38,6 +52,60 @@ export const CHORD_DB: Record<string, Voicing[]> = {
   'Dm': [{ name: 'Open', baseFret: 1, frets: ['x', 'x', 0, 2, 3, 1] }],
   'Em': [{ name: 'Open', baseFret: 1, frets: [0, 2, 2, 0, 0, 0] }]
 };
+
+const OPEN_STRING_PITCH_CLASSES = [4, 9, 2, 7, 11, 4];
+const MOVABLE_SHAPES: {
+  name: string;
+  rootString: number;
+  offsets: (number | 'x')[];
+}[] = [
+  { name: 'E-shape barre', rootString: 0, offsets: [0, 2, 2, 1, 0, 0] },
+  { name: 'A-shape barre', rootString: 1, offsets: ['x', 0, 2, 2, 2, 0] },
+  { name: 'E-shape minor barre', rootString: 0, offsets: [0, 2, 2, 0, 0, 0] },
+  { name: 'A-shape minor barre', rootString: 1, offsets: ['x', 0, 2, 2, 1, 0] },
+  { name: 'E-shape 7 barre', rootString: 0, offsets: [0, 2, 0, 1, 0, 0] },
+  { name: 'A-shape 7 barre', rootString: 1, offsets: ['x', 0, 2, 0, 2, 0] },
+  { name: 'E-shape maj7 barre', rootString: 0, offsets: [0, 2, 1, 1, 0, 0] },
+  { name: 'A-shape maj7 barre', rootString: 1, offsets: ['x', 0, 2, 1, 2, 0] },
+  { name: 'E-shape m7 barre', rootString: 0, offsets: [0, 2, 0, 0, 0, 0] },
+  { name: 'A-shape m7 barre', rootString: 1, offsets: ['x', 0, 2, 0, 1, 0] },
+];
+
+export function generateMovableBarreVoicings(chordName: string): Voicing[] {
+  const chord = parseChord(chordName);
+  if (!chord) return [];
+
+  const expectedIntervals = new Set(chord.intervals.map(interval => interval % 12));
+  const seen = new Set<string>();
+
+  return MOVABLE_SHAPES.flatMap(shape => {
+    const openRoot = OPEN_STRING_PITCH_CLASSES[shape.rootString];
+    const rootFret = (chord.root - openRoot + 12) % 12 || 12;
+    const frets = shape.offsets.map(offset =>
+      offset === 'x' ? 'x' : rootFret + offset,
+    );
+    const actualIntervals = new Set(
+      frets.flatMap((fret, string) => fret === 'x'
+        ? []
+        : [(OPEN_STRING_PITCH_CLASSES[string] + fret - chord.root + 12) % 12]),
+    );
+    const signature = frets.join('-');
+
+    if (
+      actualIntervals.size !== expectedIntervals.size ||
+      [...expectedIntervals].some(interval => !actualIntervals.has(interval)) ||
+      seen.has(signature)
+    ) return [];
+
+    seen.add(signature);
+    const playedFrets = frets.filter((fret): fret is number => fret !== 'x' && fret > 0);
+    return [{
+      name: shape.name,
+      baseFret: Math.min(...playedFrets),
+      frets,
+    }];
+  }).sort((left, right) => left.baseFret - right.baseFret);
+}
 
 // 🔥 УМНЫЙ АВТОГЕНЕРАТОР: Профессиональные аппликатуры для сложных гармоний
 export const generateFallbackVoicing = (chord: string): Voicing[] => {

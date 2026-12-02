@@ -5,7 +5,7 @@ import { generateVoicings } from './VoicingGenerator';
 import { getVoiceLeadingDistance, orderVoicingsByVoiceLeading } from './VoiceLeadingEngine';
 import { validateTensions } from './TensionEngine';
 import { getChordIntervals } from '../utils/chordMath';
-import { CHORD_DB } from '../services/ChordDatabase';
+import { CHORD_DB, deduplicateVoicings, generateMovableBarreVoicings } from '../services/ChordDatabase';
 
 describe('chord voicing engines', () => {
   it('generates at least five canonical chord shapes in under 100 ms per type', () => {
@@ -55,6 +55,30 @@ describe('chord voicing engines', () => {
     const fMajor = assignFingering([1, 3, 3, 2, 1, 1]);
     expect(fMajor.barre?.strings).toEqual([0, 1, 2, 3, 4, 5]);
     expect(fMajor.fingers).toEqual([1, 3, 4, 2, 1, 1]);
+  });
+
+  it('creates distinct movable E- and A-shape barre voicings for C minor', () => {
+    const voicings = generateMovableBarreVoicings('Cm');
+    const eShape = voicings.find(voicing => voicing.name.startsWith('E-shape'));
+    const aShape = voicings.find(voicing => voicing.name.startsWith('A-shape'));
+
+    expect(eShape?.frets).toEqual([8, 10, 10, 8, 8, 8]);
+    expect(aShape?.frets).toEqual(['x', 3, 5, 5, 4, 3]);
+    expect(new Set(voicings.map(voicing => voicing.frets.join('-'))).size).toBe(voicings.length);
+
+    const aShapeFingering = assignFingering(aShape!.frets);
+    expect(aShapeFingering.barre?.strings).toEqual([1, 2, 3, 4, 5]);
+    expect(aShapeFingering.playable).toBe(true);
+  });
+
+  it('does not repeat fret layouts across generated voicing families', () => {
+    const deduplicated = deduplicateVoicings([
+      { id: 'open', frets: ['x', 3, 5, 5, 4, 3] },
+      { id: 'generated-duplicate', frets: ['x', 3, 5, 5, 4, 3] },
+      { id: 'alternate', frets: [8, 10, 10, 8, 8, 8] },
+    ]);
+
+    expect(deduplicated.map(voicing => voicing.id)).toEqual(['open', 'alternate']);
   });
 
   it('rejects incompatible tensions and accepts root-qualified chord names', () => {

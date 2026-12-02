@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { CHORD_DB, generateFallbackVoicing, type Voicing } from '../../services/ChordDatabase';
+import { CHORD_DB, deduplicateVoicings, generateFallbackVoicing, generateMovableBarreVoicings, type Voicing } from '../../services/ChordDatabase';
 import { useTranslation } from '../../context/LocaleContext';
 import { playPluckedGuitarChord } from '../../utils/pluckedGuitarChord';
 import { CHORD_TYPES, getChordTypeDefinition } from '../../data/chordTypes';
@@ -125,11 +125,11 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
   const currentChordName = `${selectedRoot}${selectedSuffix}`;
   const explorerChordType = getChordTypeDefinition(explorerType) ?? CHORD_TYPES[0];
   const explorerChordName = `${selectedRoot}${explorerChordType.suffix}`;
-  const generatedVoicings = useMemo(() => generateVoicings(explorerChordName, {
+  const generatedVoicings = useMemo(() => deduplicateVoicings(generateVoicings(explorerChordName, {
     stringGroup: explorerGroup === 'all' ? undefined : explorerGroup,
     position: explorerPosition === 'all' ? undefined : Number(explorerPosition),
     tensions: selectedTensions,
-  }), [explorerChordName, explorerGroup, explorerPosition, selectedTensions]);
+  })), [explorerChordName, explorerGroup, explorerPosition, selectedTensions]);
   const filteredVoicings = useMemo(() => generatedVoicings.filter(voicing =>
     explorerFamily === 'all' || voicing.family === explorerFamily,
   ), [generatedVoicings, explorerFamily]);
@@ -179,32 +179,33 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
       };
     };
 
-    const canonical = CHORD_DB[currentChordName];
-    if (canonical) return canonical.map(enrichVoicing);
+    const voicings: Voicing[] = [
+      ...(CHORD_DB[currentChordName] ?? []),
+      ...generateMovableBarreVoicings(currentChordName),
+    ];
 
     try {
       const generated = generateVoicings(currentChordName, {
         tensions: selectedTensions,
       });
-      if (generated.length > 0) {
-        return generated.slice(0, 16).map(voicing => {
-          const frets = voicing.frets.map(fret => fret === null ? 'x' : fret);
-          const playedFrets = frets.filter((fret): fret is number => typeof fret === 'number' && fret > 0);
-          return {
-            name: voicing.label,
-            baseFret: playedFrets.length > 0 ? Math.min(...playedFrets) : 1,
-            frets,
-            fingering: voicing.fingering,
-            barres: voicing.barres,
-          };
-        });
-      }
+      voicings.push(...generated.map(voicing => {
+        const frets = voicing.frets.map(fret => fret === null ? 'x' : fret);
+        const playedFrets = frets.filter((fret): fret is number => typeof fret === 'number' && fret > 0);
+        return {
+          name: voicing.label,
+          baseFret: playedFrets.length > 0 ? Math.min(...playedFrets) : 1,
+          frets,
+        };
+      }));
     } catch (error) {
       console.warn('Generated voicing unavailable, using fallback:', currentChordName, error);
     }
 
-    const fallback = generateFallbackVoicing(currentChordName);
-    return fallback.map(enrichVoicing);
+    if (voicings.length === 0) voicings.push(...generateFallbackVoicing(currentChordName));
+
+    return deduplicateVoicings(voicings)
+      .slice(0, 16)
+      .map(enrichVoicing);
   };
 
   const voicings = getVoicings();

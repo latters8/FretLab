@@ -29,29 +29,41 @@ export function assignFingering(frets: readonly (number | null | 'x')[]): Finger
   let barre: BarreAssignment | undefined;
   if (lowestStrings.length >= 2) {
     const sortedStrings = [...lowestStrings].sort((left, right) => left - right);
-    const contiguousRuns: number[][] = [];
-    sortedStrings.forEach(string => {
-      const current = contiguousRuns[contiguousRuns.length - 1];
-      if (current && current[current.length - 1] === string - 1) current.push(string);
-      else contiguousRuns.push([string]);
-    });
-    const longestRun = contiguousRuns.sort((left, right) => right.length - left.length)[0];
-    if (longestRun.length >= 2) {
-      const fullSixStringBarre = lowestFret > 0 &&
-        lowestStrings.includes(0) &&
-        lowestStrings.length >= 3 &&
-        sortedStrings[sortedStrings.length - 1] === 5;
-      const strings = fullSixStringBarre
-        ? [0, 1, 2, 3, 4, 5]
-        : longestRun;
-      barre = { fret: lowestFret, strings };
-      lowestStrings.forEach(string => { fingers[string] = 1; });
+    const firstString = sortedStrings[0];
+    const lastString = sortedStrings[sortedStrings.length - 1];
+    const canSpanHigherFrets = Array.from(
+      { length: lastString - firstString + 1 },
+      (_, index) => firstString + index,
+    ).every(string => typeof frets[string] === 'number');
+
+    if (canSpanHigherFrets) {
+      barre = { fret: lowestFret, strings: Array.from(
+        { length: lastString - firstString + 1 },
+        (_, index) => firstString + index,
+      ) };
+    } else {
+      const contiguousRuns: number[][] = [];
+      sortedStrings.forEach(string => {
+        const current = contiguousRuns[contiguousRuns.length - 1];
+        if (current && current[current.length - 1] === string - 1) current.push(string);
+        else contiguousRuns.push([string]);
+      });
+      const longestRun = contiguousRuns.sort((left, right) => right.length - left.length)[0];
+      if (longestRun.length >= 2) barre = { fret: lowestFret, strings: longestRun };
+    }
+
+    if (barre) {
+      lowestStrings
+        .filter(string => barre?.strings.includes(string))
+        .forEach(string => { fingers[string] = 1; });
     }
   }
 
   const assignedStrings = new Set(
     barre
-      ? played.filter(item => item.fret === lowestFret).map(item => item.string)
+      ? played
+        .filter(item => item.fret === lowestFret && barre?.strings.includes(item.string))
+        .map(item => item.string)
       : [],
   );
   const remaining = played

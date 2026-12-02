@@ -796,12 +796,12 @@ button, input, select, textarea {
 }
 
 .main-workspace--autotab .page-context__eyebrow {
-  color: #74d6a5;
+  color: var(--accent);
 }
 
 .main-workspace--autotab .fl-button--primary,
 .main-workspace--autotab .fl-button--active {
-  color: #103323;
+  color: var(--text-on-accent);
 }
 
 .studio-workspace {
@@ -869,27 +869,8 @@ button, input, select, textarea {
 }
 
 .main-workspace--autotab {
-  background: #101413;
+  background: var(--bg-root);
   color: var(--text-primary);
-  --bg-root: #101413;
-  --bg-panel: #191f1c;
-  --bg-primary: #191f1c;
-  --bg-secondary: #232b27;
-  --bg-hover: #303c36;
-  --text-primary: #edf4ef;
-  --text-secondary: #b6c4bb;
-  --text-muted: #8a9b91;
-  --border-color: #35433b;
-  --accent: #74d6a5;
-  --accent-blue: #80b7dc;
-  --color-accent-soft: rgba(116, 214, 165, 0.12);
-  --color-accent-softer: rgba(116, 214, 165, 0.06);
-  --color-accent-border: rgba(116, 214, 165, 0.24);
-  --color-surface-1: rgba(255, 255, 255, 0.025);
-  --color-surface-2: rgba(255, 255, 255, 0.04);
-  --color-surface-3: rgba(255, 255, 255, 0.06);
-  --color-surface-4: rgba(255, 255, 255, 0.08);
-  --color-surface-hover: rgba(255, 255, 255, 0.04);
 }
 
 .main-workspace--autotab .center-column {
@@ -897,7 +878,7 @@ button, input, select, textarea {
 }
 
 .main-workspace--autotab .page-context {
-  border-color: #29332e;
+  border-color: var(--border-color);
 }
 
 .fl-panel {
