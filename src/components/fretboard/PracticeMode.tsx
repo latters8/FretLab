@@ -8,6 +8,8 @@ import { getChordScaleRecommendations } from '../../data/chordScaleMap';
 import { CHORD_TYPES } from '../../data/chordTypes';
 import { getScaleById } from '../../data/scales';
 import { parseChord } from '../../engines/TargetNoteEngine';
+import { Button } from '../ui/Button';
+import './PracticeMode.css';
 
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const CHORD_INTERVAL_LABELS = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
@@ -233,30 +235,9 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
     background: 'var(--bg-primary)',
     marginTop: '14px',
   };
-  const selectStyle: React.CSSProperties = {
-    minHeight: '40px',
-    padding: '8px 12px',
-    borderRadius: '8px',
-    border: '1px solid var(--border-color)',
-    background: 'var(--bg-panel)',
-    color: 'var(--text-primary)',
-    font: 'inherit',
-  };
-  const buttonStyle: React.CSSProperties = {
-    minHeight: '40px',
-    padding: '8px 14px',
-    border: '1px solid var(--border-color)',
-    borderRadius: '8px',
-    background: 'var(--bg-panel)',
-    color: 'var(--text-primary)',
-    cursor: 'pointer',
-    font: 'inherit',
-    fontWeight: 700,
-  };
-
   return (
-    <section style={panelStyle} aria-label={isRu ? 'Режим тренировки импровизации' : 'Improvisation practice'}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+    <section className="practice-mode" style={panelStyle} aria-label={isRu ? 'Режим тренировки импровизации' : 'Improvisation practice'}>
+      <div className="practice-mode__header">
         <div>
           <h3 style={{ margin: 0, fontSize: 18 }}>{isRu ? 'Практика импровизации' : 'Improvisation practice'}</h3>
           <p style={{ margin: '5px 0 0', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
@@ -265,40 +246,41 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
               : 'Choose a progression and press Play. On the fretboard, focus on the blue root and green chord tones.'}
           </p>
         </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <label className="practice-mode__compact-field">
           <span>{isRu ? 'Уровень' : 'Level'}</span>
-          <select value={level} onChange={event => setLevel(Number(event.target.value))} style={selectStyle} aria-label={isRu ? 'Уровень сложности' : 'Difficulty level'}>
+          <select className="fl-select" value={level} onChange={event => setLevel(Number(event.target.value))} aria-label={isRu ? 'Уровень сложности' : 'Difficulty level'}>
             {[1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <label className="practice-mode__compact-field">
           <span>{isRu ? 'Темп' : 'Tempo'}</span>
           <input
+            className="fl-input practice-mode__tempo"
             type="number"
             min="40"
             max="220"
             value={practiceBpm}
             onChange={event => setPracticeBpm(Math.max(40, Math.min(220, Number(event.target.value) || 70)))}
-            style={{ ...selectStyle, width: 82 }}
             aria-label={isRu ? 'Темп практики в ударах в минуту' : 'Practice tempo in beats per minute'}
           />
           <span>BPM</span>
         </label>
       </div>
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'end', marginTop: 16 }}>
-        <label style={{ display: 'grid', gap: 5, flex: '1 1 220px' }}>
-          <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{isRu ? '1. Выберите аккорды' : '1. Choose a progression'}</span>
-          <select value={presetId} onChange={event => setPresetId(event.target.value)} style={selectStyle}>
+      <div className="practice-mode__setup">
+        <label className="practice-mode__field practice-mode__field--progression">
+          <span className="practice-mode__field-label">{isRu ? '1. Выберите аккорды' : '1. Choose a progression'}</span>
+          <select className="fl-select" value={presetId} onChange={event => setPresetId(event.target.value)}>
             {PRESETS.map(preset => <option key={preset.id} value={preset.id}>{isRu ? preset.ru : preset.en}</option>)}
             {presetId === 'custom' && <option value="custom">{isRu ? 'Своя прогрессия' : 'Custom progression'}</option>}
           </select>
         </label>
-        <label style={{ display: 'grid', gap: 5, minWidth: 130 }}>
-          <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+        <label className="practice-mode__field practice-mode__field--volume">
+          <span className="practice-mode__field-label">
             {isRu ? `Громкость ${Math.round(backingLevel * 100)}%` : `Volume ${Math.round(backingLevel * 100)}%`}
           </span>
           <input
+            className="practice-mode__range"
             type="range"
             min="0"
             max="1"
@@ -308,12 +290,13 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
             aria-label={isRu ? 'Громкость гитарной подложки' : 'Guitar backing volume'}
           />
         </label>
-        <span style={{ color: 'var(--text-secondary)', paddingBottom: 10 }}>
+        <span className="practice-mode__backing-label">
           {isRu ? 'Гитара + бас' : 'Guitar + bass'}
         </span>
-        <button
-          type="button"
-          style={{ ...buttonStyle, background: isBackingPlaying ? 'var(--accent)' : undefined, color: isBackingPlaying ? '#101010' : undefined }}
+        <Button
+          variant="secondary"
+          size="md"
+          active={isBackingPlaying}
           onClick={() => {
             setBackingError('');
             setIsBackingPlaying(value => !value);
@@ -321,30 +304,27 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
           aria-pressed={isBackingPlaying}
         >
           {isBackingPlaying ? (isRu ? '■ Остановить' : '■ Stop') : (isRu ? '▶ Играть' : '▶ Play')}
-        </button>
+        </Button>
       </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+      <div className="practice-mode__bar-row">
         {progression.map((chord, index) => (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             key={`${index}-${chord}`}
+            className="practice-mode__bar-button"
             onClick={() => setActiveBar(index)}
+            active={activeBar === index}
             aria-pressed={activeBar === index}
-            style={{
-              ...buttonStyle,
-              minWidth: 72,
-              borderColor: activeBar === index ? 'var(--accent)' : 'var(--border-color)',
-              color: activeBar === index ? 'var(--accent)' : 'var(--text-primary)',
-            }}
           >
             {index + 1}. {chord}
-          </button>
+          </Button>
         ))}
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-          <span style={{ fontSize: 13, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+        <label className="practice-mode__position-field">
+          <span>
             {isRu ? 'Позиция грифа' : 'Fretboard position'}
           </span>
-          <select value={targetPosition} onChange={event => onTargetPositionChange(Number(event.target.value))} style={{ ...selectStyle, minWidth: 132 }}>
+          <select className="fl-select" value={targetPosition} onChange={event => onTargetPositionChange(Number(event.target.value))}>
             <option value="-1">
               {isRu ? 'Весь гриф · 0–24' : 'Full fretboard · 0–24'}
             </option>
@@ -355,24 +335,25 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
             ))}
           </select>
         </label>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="md"
+          active={isEditingProgression}
           aria-expanded={isEditingProgression}
           onClick={() => setIsEditingProgression(value => !value)}
-          style={buttonStyle}
         >
           {isEditingProgression ? (isRu ? 'Скрыть редактор' : 'Hide editor') : (isRu ? 'Изменить аккорды' : 'Edit chords')}
-        </button>
+        </Button>
       </div>
       {isEditingProgression && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+        <div className="practice-mode__editor">
           {progression.map((chord, index) => (
-            <label key={`edit-${index}-${chord}`} style={{ display: 'grid', gap: 5 }}>
-              <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{isRu ? `Такт ${index + 1}` : `Bar ${index + 1}`}</span>
+            <label key={`edit-${index}-${chord}`}>
+              <span className="practice-mode__field-label">{isRu ? `Такт ${index + 1}` : `Bar ${index + 1}`}</span>
               <select
+                className="fl-select"
                 value={chord}
                 onChange={event => updateCustomChord(index, event.target.value)}
-                style={selectStyle}
                 aria-label={isRu ? `Аккорд такта ${index + 1}` : `Chord for bar ${index + 1}`}
               >
                 {Array.from(new Set([
@@ -390,7 +371,7 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
       )}
       {backingError && <p role="alert" style={{ color: '#ff7777' }}>{backingError}</p>}
 
-      <div style={{ marginTop: 16, padding: '12px 14px', borderRadius: 10, background: 'var(--bg-panel)' }}>
+      <div className="practice-mode__chord-panel">
         <strong>{isRu ? '2. Текущий аккорд:' : '2. Current chord:'} {activeChord}</strong>
         <span style={{ marginLeft: 12, color: 'var(--text-secondary)' }}>
           {isRu ? `Такт ${activeBar + 1} из ${progression.length}` : `Bar ${activeBar + 1} of ${progression.length}`}
@@ -432,23 +413,21 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
           />
           {isRu ? 'Показать проходящие ноты и напряжения' : 'Show passing notes and tensions'}
         </label>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+        <div className="practice-mode__recommendations">
           {recommendations.map(recommendation => {
             const scale = getScaleById(recommendation.scaleId);
             return (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="md"
                 key={scale.id}
+                active={scaleId === scale.id}
+                aria-pressed={scaleId === scale.id}
                 onClick={() => onScaleChange(scale.id, NOTES[parseChord(activeChord)?.root ?? 0])}
-                style={{
-                  ...buttonStyle,
-                  borderColor: scaleId === scale.id ? 'var(--accent)' : 'var(--border-color)',
-                  color: scaleId === scale.id ? 'var(--accent)' : 'var(--text-primary)',
-                }}
                 title={isRu ? recommendation.whyRu : recommendation.whyEn}
               >
                 {scale.name}{scaleId === scale.id ? ' ✓' : ''}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -461,27 +440,27 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
       </div>
 
       <div style={{ ...panelStyle, marginTop: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="practice-mode__phrase-header">
           <div>
             <h4 style={{ margin: 0 }}>{isRu ? 'Эхо-фраза' : 'Echo phrase'}</h4>
             <p style={{ margin: '5px 0 0', color: 'var(--text-secondary)' }}>
               {isRu ? `Уровень ${level} · ${activeChord} · ${currentScale.name}` : `Level ${level} · ${activeChord} · ${currentScale.name}`}
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" style={buttonStyle} onClick={regeneratePhrase}>
+          <div className="practice-mode__phrase-actions">
+            <Button variant="secondary" size="md" onClick={regeneratePhrase}>
               {isRu ? '↻ Новая фраза' : '↻ New phrase'}
-            </button>
-            <button type="button" style={buttonStyle} onClick={handlePlayPhrase} disabled={phrasePlaying}>
+            </Button>
+            <Button variant="secondary" size="md" onClick={handlePlayPhrase} disabled={phrasePlaying}>
               {phrasePlaying ? (isRu ? 'Играет…' : 'Playing…') : (isRu ? '▶ Слушать' : '▶ Hear phrase')}
-            </button>
-            <button
-              type="button"
-              style={{ ...buttonStyle, background: isRecording ? '#e65f5f' : undefined }}
+            </Button>
+            <Button
+              variant={isRecording ? 'danger' : 'secondary'}
+              size="md"
               onClick={handleRecordAnswer}
             >
               {isRecording ? (isRu ? '■ Завершить запись' : '■ Finish recording') : (isRu ? '🎙 Записать ответ' : '🎙 Record answer')}
-            </button>
+            </Button>
           </div>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 14 }} aria-label={isRu ? 'Ноты фразы' : 'Phrase notes'}>

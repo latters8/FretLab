@@ -1,7 +1,9 @@
 // src/components/tools/SoloGenerator.tsx
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { Component, lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
+import type { ErrorInfo, ReactNode } from 'react';
 import type React from 'react';
+import './SoloGenerator.css';
 import { useMusic } from '../../context/MusicContext';
 import { generateSynchronizedSolo, getSuggestedNotesForChord, getPhraseSuggestions, predictNextNote, type SyncSoloData, type SuggestionNote, type PhraseSuggestion } from '../../services/AIEngine';
 import { generateTips, type Tip } from '../../utils/tipsGenerator';
@@ -37,6 +39,36 @@ import { generateArrangement, regenerateBar, regeneratePhrase } from '../../engi
 import { parseChord } from '../../utils/chordMath';
 
 const ALL_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const PlasmaOrb = lazy(() => import('./horizonx/plasma-orb'));
+
+interface PlasmaOrbBoundaryProps {
+  children: ReactNode;
+  fallback: ReactNode;
+}
+
+interface PlasmaOrbBoundaryState {
+  hasError: boolean;
+}
+
+class PlasmaOrbBoundary extends Component<PlasmaOrbBoundaryProps, PlasmaOrbBoundaryState> {
+  state: PlasmaOrbBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): PlasmaOrbBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error('HorizonX Plasma Orb failed; using its static fallback.', error, errorInfo);
+  }
+
+  render() {
+    return this.state.hasError ? this.props.fallback : this.props.children;
+  }
+}
+
+function PlasmaOrbFallback() {
+  return <div className="solo-generation-status__fallback" />;
+}
 
 function createVariationSeed(previousSeed?: number): number {
   const seed = Math.floor(Math.random() * 999) + 1;
@@ -89,6 +121,7 @@ const SoloGenerator: React.FC = () => {
 
   const [soloData, setSoloData] = useState<SyncSoloData | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const generationTimerRef = useRef<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoopOn, setIsLoopOn] = useState(false);
   const [isChordsOn] = useState(true);
@@ -541,6 +574,10 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       Tone.Transport.cancel(0);
       audioManager.stopAll();
       cancelAnimationFrame(playheadAnimRef.current);
+      if (generationTimerRef.current !== null) {
+        window.clearTimeout(generationTimerRef.current);
+        generationTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -568,110 +605,120 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     genreOverride?: FretLabGenre,
     rhythmOverride?: MelodyRhythm,
   ) => {
-    const activeGenre = genreOverride ?? genre;
-    const activeRhythm = rhythmOverride ?? melodyRhythm;
+    if (generationTimerRef.current !== null) {
+      window.clearTimeout(generationTimerRef.current);
+    }
+
     setIsGenerating(true);
     setSoloData(null);
     setPlaybackProgress(0);
     setTips([]);
     setCurrentPlayBar(-1);
 
-    const scale = getScaleNotes();
-    const safeScale = scale && scale.length > 0 ? scale : ['C', 'D', 'E', 'G', 'A'];
+    // Let React paint the status and lazy-load the orb before synchronous generation blocks the main thread.
+    generationTimerRef.current = window.setTimeout(() => {
+      generationTimerRef.current = null;
+      try {
+        const activeGenre = genreOverride ?? genre;
+        const activeRhythm = rhythmOverride ?? melodyRhythm;
+        const scale = getScaleNotes();
+        const safeScale = scale && scale.length > 0 ? scale : ['C', 'D', 'E', 'G', 'A'];
 
-    const chordsForGeneration = targetProgression.map(chord => {
-      if (!chord.notes || chord.notes.length === 0) {
-        const notes = getChordNotesLocal(chord.name, keyNote || 'C');
-        return { ...chord, notes };
+        const chordsForGeneration = targetProgression.map(chord => {
+          if (!chord.notes || chord.notes.length === 0) {
+            const notes = getChordNotesLocal(chord.name, keyNote || 'C');
+            return { ...chord, notes };
+          }
+          return chord;
+        });
+
+        // Keep the existing chord scheduling; the seeded melody is generated below.
+        const newSolo = generateSynchronizedSolo(
+          safeScale,
+          keyNote || 'C',
+          mode || 'major',
+          timeSignature || { beats: 4, noteValue: 4 },
+          chordsForGeneration,
+          false,
+          false,
+          chordsForGeneration.length,
+        );
+
+        const style = getStyleRule(activeGenre);
+        const effectiveBpm = Math.max(style.bpmRange.min, Math.min(style.bpmRange.max, bpm));
+        if (effectiveBpm !== bpm) setBpm(effectiveBpm);
+
+        const nextArrangement: FretLabArrangement = {
+          title: `${keyNote} ${activeGenre} Arrangement`,
+          genre: activeGenre,
+          key: keyNote,
+          mode,
+          bpm: effectiveBpm,
+          timeSignature: timeSignature || { beats: 4, noteValue: 4 },
+          bars: newSolo.bars,
+          seed,
+          sections: [{ name: 'Verse', startBar: 0, bars: newSolo.bars }],
+          chords: newSolo.chords.map(chord => ({
+            track: 'chords',
+            chord: chord.name,
+            notes: chord.notes,
+            beatStart: chord.beatStart,
+            durationBeats: chord.durationBeats,
+            velocity: 0.82,
+          })),
+          melody: [],
+          bass: [],
+          drums: [],
+        };
+
+        const coordinated = generateArrangement(nextArrangement, activeRhythm, safeScale);
+        nextArrangement.bass = coordinated.bass;
+        nextArrangement.drums = coordinated.drums;
+        const generatedDrumPatternName = 'GENERATED_ARRANGEMENT';
+        const generatedDrumPattern = createArrangementDrumPattern(
+          nextArrangement.drums,
+          nextArrangement.timeSignature.beats,
+          activeGenre,
+        );
+        DrumPatterns[generatedDrumPatternName] = generatedDrumPattern;
+        setDrumPatternNames(Object.keys(DrumPatterns));
+        setDrumPatternName(generatedDrumPatternName);
+        setDrumPattern(generatedDrumPattern);
+
+        const melody = coordinated.melody;
+        nextArrangement.melody = melody;
+        newSolo.notes = melody.map(note => ({
+          string: note.string,
+          fret: note.fret,
+          isRest: note.isRest,
+          beatStart: note.beatStart,
+          beatDuration: note.durationBeats,
+          duration: note.duration,
+          technique: note.articulation === 'harmonic'
+            ? 'none'
+            : note.articulation === 'palm-mute'
+              ? 'none'
+              : note.articulation,
+          techniques: note.techniques ?? [],
+          accent: note.accent,
+          velocity: note.velocity,
+        }));
+        setSoloData(newSolo);
+        setArrangement(nextArrangement);
+        setBassNotes(nextArrangement.bass.map(event => ({
+          note: event.pitch,
+          time: event.beatStart,
+          duration: event.durationBeats,
+        })));
+
+        try {
+          const chordNames = newSolo.chords.map(c => c.name);
+          setTips(generateTips(newSolo as any, keyNote || 'C', mode || 'major', chordNames, bpm || 120));
+        } catch (err) {}
+      } finally {
+        setIsGenerating(false);
       }
-      return chord;
-    });
-
-    // Keep the existing chord scheduling; the seeded melody is generated below.
-    const newSolo = generateSynchronizedSolo(
-      safeScale, 
-      keyNote || 'C', 
-      mode || 'major', 
-      timeSignature || { beats: 4, noteValue: 4 }, 
-      chordsForGeneration,
-      false,
-      false,
-      chordsForGeneration.length,
-    );
-
-    const style = getStyleRule(activeGenre);
-    const effectiveBpm = Math.max(style.bpmRange.min, Math.min(style.bpmRange.max, bpm));
-    if (effectiveBpm !== bpm) setBpm(effectiveBpm);
-
-    const nextArrangement: FretLabArrangement = {
-      title: `${keyNote} ${activeGenre} Arrangement`,
-      genre: activeGenre,
-      key: keyNote,
-      mode,
-      bpm: effectiveBpm,
-      timeSignature: timeSignature || { beats: 4, noteValue: 4 },
-      bars: newSolo.bars,
-      seed,
-      sections: [{ name: 'Verse', startBar: 0, bars: newSolo.bars }],
-      chords: newSolo.chords.map(chord => ({
-        track: 'chords',
-        chord: chord.name,
-        notes: chord.notes,
-        beatStart: chord.beatStart,
-        durationBeats: chord.durationBeats,
-        velocity: 0.82,
-      })),
-      melody: [],
-      bass: [],
-      drums: [],
-    };
-
-    const coordinated = generateArrangement(nextArrangement, activeRhythm, safeScale);
-    nextArrangement.bass = coordinated.bass;
-    nextArrangement.drums = coordinated.drums;
-    const generatedDrumPatternName = 'GENERATED_ARRANGEMENT';
-    const generatedDrumPattern = createArrangementDrumPattern(
-      nextArrangement.drums,
-      nextArrangement.timeSignature.beats,
-      activeGenre,
-    );
-    DrumPatterns[generatedDrumPatternName] = generatedDrumPattern;
-    setDrumPatternNames(Object.keys(DrumPatterns));
-    setDrumPatternName(generatedDrumPatternName);
-    setDrumPattern(generatedDrumPattern);
-
-    const melody = coordinated.melody;
-    nextArrangement.melody = melody;
-    newSolo.notes = melody.map(note => ({
-      string: note.string,
-      fret: note.fret,
-      isRest: note.isRest,
-      beatStart: note.beatStart,
-      beatDuration: note.durationBeats,
-      duration: note.duration,
-      technique: note.articulation === 'harmonic'
-        ? 'none'
-        : note.articulation === 'palm-mute'
-          ? 'none'
-          : note.articulation,
-      techniques: note.techniques ?? [],
-      accent: note.accent,
-      velocity: note.velocity,
-    }));
-    setSoloData(newSolo);
-    setArrangement(nextArrangement);
-    setBassNotes(nextArrangement.bass.map(event => ({
-      note: event.pitch,
-      time: event.beatStart,
-      duration: event.durationBeats,
-    })));
-
-    try {
-      const chordNames = newSolo.chords.map(c => c.name);
-      setTips(generateTips(newSolo as any, keyNote || 'C', mode || 'major', chordNames, bpm || 120));
-    } catch (err) {}
-
-    setIsGenerating(false);
+    }, 180);
   };
 
   const handleRegenerateBar = (barIndex: number) => {
@@ -1947,7 +1994,25 @@ const totalBars = progression.length || 4;
             </>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '320px', color: 'var(--text-muted)', fontWeight: 800, fontSize: '13px' }}>
-{isGenerating ? `⏳ ${t.soloGenerator.generating}` : `🎸 ${t.soloGenerator.emptyGrid}`}
+              {isGenerating ? (
+                <div className="solo-generation-status" role="status" aria-live="polite">
+                  <div className="solo-generation-status__visual" aria-hidden="true">
+                    <PlasmaOrbBoundary fallback={<PlasmaOrbFallback />}>
+                      <Suspense fallback={<PlasmaOrbFallback />}>
+                        <PlasmaOrb
+                          state="thinking"
+                          size={0.56}
+                          detail="balanced"
+                          speed={0.75}
+                          interactive={false}
+                          style={{ background: 'transparent' }}
+                        />
+                      </Suspense>
+                    </PlasmaOrbBoundary>
+                  </div>
+                  <span>{t.soloGenerator.generating}</span>
+                </div>
+              ) : `🎸 ${t.soloGenerator.emptyGrid}`}
             </div>
           )}
         </div>
