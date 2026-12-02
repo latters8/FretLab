@@ -1,9 +1,7 @@
 // src/components/tools/SoloGenerator.tsx
 
-import { Component, lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
-import type { ErrorInfo, ReactNode } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import type React from 'react';
-import './SoloGenerator.css';
 import { useMusic } from '../../context/MusicContext';
 import { generateSynchronizedSolo, getSuggestedNotesForChord, getPhraseSuggestions, predictNextNote, type SyncSoloData, type SuggestionNote, type PhraseSuggestion } from '../../services/AIEngine';
 import { generateTips, type Tip } from '../../utils/tipsGenerator';
@@ -39,36 +37,6 @@ import { generateArrangement, regenerateBar, regeneratePhrase } from '../../engi
 import { parseChord } from '../../utils/chordMath';
 
 const ALL_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const PlasmaOrb = lazy(() => import('./horizonx/plasma-orb'));
-
-interface PlasmaOrbBoundaryProps {
-  children: ReactNode;
-  fallback: ReactNode;
-}
-
-interface PlasmaOrbBoundaryState {
-  hasError: boolean;
-}
-
-class PlasmaOrbBoundary extends Component<PlasmaOrbBoundaryProps, PlasmaOrbBoundaryState> {
-  state: PlasmaOrbBoundaryState = { hasError: false };
-
-  static getDerivedStateFromError(): PlasmaOrbBoundaryState {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('HorizonX Plasma Orb failed; using its static fallback.', error, errorInfo);
-  }
-
-  render() {
-    return this.state.hasError ? this.props.fallback : this.props.children;
-  }
-}
-
-function PlasmaOrbFallback() {
-  return <div className="solo-generation-status__fallback" />;
-}
 
 function createVariationSeed(previousSeed?: number): number {
   const seed = Math.floor(Math.random() * 999) + 1;
@@ -615,7 +583,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     setTips([]);
     setCurrentPlayBar(-1);
 
-    // Let React paint the status and lazy-load the orb before synchronous generation blocks the main thread.
+    // Let React paint the status before synchronous generation blocks the main thread.
     generationTimerRef.current = window.setTimeout(() => {
       generationTimerRef.current = null;
       try {
@@ -718,7 +686,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       } finally {
         setIsGenerating(false);
       }
-    }, 180);
+    }, 40);
   };
 
   const handleRegenerateBar = (barIndex: number) => {
@@ -1995,23 +1963,7 @@ const totalBars = progression.length || 4;
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '320px', color: 'var(--text-muted)', fontWeight: 800, fontSize: '13px' }}>
               {isGenerating ? (
-                <div className="solo-generation-status" role="status" aria-live="polite">
-                  <div className="solo-generation-status__visual" aria-hidden="true">
-                    <PlasmaOrbBoundary fallback={<PlasmaOrbFallback />}>
-                      <Suspense fallback={<PlasmaOrbFallback />}>
-                        <PlasmaOrb
-                          state="thinking"
-                          size={0.56}
-                          detail="balanced"
-                          speed={0.75}
-                          interactive={false}
-                          style={{ background: 'transparent' }}
-                        />
-                      </Suspense>
-                    </PlasmaOrbBoundary>
-                  </div>
-                  <span>{t.soloGenerator.generating}</span>
-                </div>
+                <span role="status" aria-live="polite">⏳ {t.soloGenerator.generating}</span>
               ) : `🎸 ${t.soloGenerator.emptyGrid}`}
             </div>
           )}
