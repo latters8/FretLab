@@ -345,6 +345,9 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
             {isRu ? 'Позиция грифа' : 'Fretboard position'}
           </span>
           <select value={targetPosition} onChange={event => onTargetPositionChange(Number(event.target.value))} style={selectStyle}>
+            <option value="-1">
+              {isRu ? 'Весь гриф · 0–24' : 'Full fretboard · 0–24'}
+            </option>
             {[0, 5, 9, 12].map(position => (
               <option key={position} value={position}>
                 {position === 0 ? (isRu ? 'Открытая · 0–4' : 'Open · 0–4') : `${position}–${position + 4}`}
@@ -401,8 +404,12 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
         </div>
         <p style={{ margin: '10px 0 0', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
           {isRu
-            ? `Сначала попадите в зелёные ноты аккорда. На грифе показана одна позиция ${targetPosition}–${targetPosition + 4}; серые и внешние ноты скрыты.`
-            : `Start with the green chord tones. The fretboard shows one position (${targetPosition}–${targetPosition + 4}); passing and outside notes are hidden.`}
+            ? targetPosition === -1
+              ? 'Сначала попадите в зелёные ноты аккорда. Показан весь гриф 0–24 лад; серые и внешние ноты скрыты.'
+              : `Сначала попадите в зелёные ноты аккорда. На грифе показана одна позиция ${targetPosition}–${targetPosition + 4}; серые и внешние ноты скрыты.`
+            : targetPosition === -1
+              ? 'Start with the green chord tones. The full fretboard 0–24 is shown; passing and outside notes are hidden.'
+              : `Start with the green chord tones. The fretboard shows one position (${targetPosition}–${targetPosition + 4}); passing and outside notes are hidden.`}
         </p>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, color: 'var(--text-secondary)' }}>
           <input

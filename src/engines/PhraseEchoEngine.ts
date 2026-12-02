@@ -64,7 +64,28 @@ export function generateEchoPhrase(
   const chordTones = new Set(chord.intervals.map(interval => (chord.root + interval) % 12));
   const scaleTones = new Set(scale.intervals.map(interval => (chord.root + interval) % 12));
   const handPosition = position ?? 3 + Math.floor(random() * 3);
-  const candidates = getFretboardCandidates(safeLevel === 1 ? chordTones : scaleTones, handPosition)
+  const candidates = (position === -1
+    ? (() => {
+      const allCandidates: Omit<MelodyNote, 'durationBeats' | 'isRest'>[] = [];
+      for (let string = 0; string < OPEN_STRING_MIDI.length; string++) {
+        for (let fret = 0; fret <= 24; fret++) {
+          const midi = OPEN_STRING_MIDI[string] + fret;
+          const pitchClass = SHARP_NOTES[midi % 12];
+          if ((safeLevel === 1 ? chordTones : scaleTones).has(midi % 12) && midi >= 48 && midi <= 76) {
+            allCandidates.push({
+              pitch: `${pitchClass}${Math.floor(midi / 12) - 1}`,
+              pitchClass,
+              midi,
+              string,
+              fret,
+            });
+          }
+        }
+      }
+      return allCandidates;
+    })()
+    : getFretboardCandidates(safeLevel === 1 ? chordTones : scaleTones, handPosition)
+      .sort((left, right) => left.midi - right.midi))
     .sort((left, right) => left.midi - right.midi);
   if (candidates.length === 0) throw new Error(`No playable notes found for ${chordName} in this fretboard position`);
 

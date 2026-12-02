@@ -75,6 +75,10 @@ const Fretboard: React.FC = () => {
   useEffect(() => {
     const container = fretboardScrollRef.current;
     if (!practiceOpen || !container) return;
+    if (targetPosition === -1) {
+      container.scrollTo({ left: 0, behavior: 'smooth' });
+      return;
+    }
     const fretWidth = (container.scrollWidth - 40) / 25;
     const positionCenter = 40 + (targetPosition + 2) * fretWidth;
     container.scrollTo({
@@ -303,21 +307,17 @@ padding: isMobile ? '12px' : '16px',
         </div>
       </div>
 
-      {practiceOpen && (
-        <PracticeMode
-          keyNote={keyNote}
-          scaleId={selectedScaleId}
-          locale={locale}
-          onScaleChange={handleScaleChange}
-          onChordChange={setActivePracticeChord}
-          targetPosition={targetPosition}
-          showPassingNotes={showPassingNotes}
-          onTargetPositionChange={setTargetPosition}
-          onShowPassingNotesChange={setShowPassingNotes}
-        />
-      )}
-
       {/* ── Fretboard grid ── */}
+      <div
+        className={practiceOpen ? 'practice-fretboard-sticky' : undefined}
+        style={practiceOpen ? {
+          position: 'sticky',
+          top: '8px',
+          zIndex: 20,
+          background: 'var(--bg-root)',
+          paddingBottom: '8px',
+        } : undefined}
+      >
       <div ref={fretboardScrollRef} style={{ overflowX: 'auto', overflowY: 'hidden', WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}>
         <div style={{ minWidth: isMobile ? '600px' : '800px' }}>
 
@@ -415,7 +415,7 @@ padding: isMobile ? '12px' : '16px',
                     const isInScale = scaleNotes.includes(note);
                     const targetRole = targetNoteMap?.get(note);
                     const isVisible = targetNoteMap
-                      ? targetRole !== undefined && fret >= targetPosition && fret <= targetPosition + 4
+                      ? targetRole !== undefined && (targetPosition === -1 || (fret >= targetPosition && fret <= targetPosition + 4))
                       : isInScale;
                     const isRoot = practiceOpen ? targetRole === 'root' : note === keyNote;
                     const label = getFretLabel(note);
@@ -463,6 +463,21 @@ padding: isMobile ? '12px' : '16px',
             ))}
           </div>
         </div>
+        </div>
+
+        {practiceOpen && (
+          <PracticeMode
+            keyNote={keyNote}
+            scaleId={selectedScaleId}
+            locale={locale}
+            onScaleChange={handleScaleChange}
+            onChordChange={setActivePracticeChord}
+            targetPosition={targetPosition}
+            showPassingNotes={showPassingNotes}
+            onTargetPositionChange={setTargetPosition}
+            onShowPassingNotesChange={setShowPassingNotes}
+          />
+        )}
       </div>
     </div>
   );
