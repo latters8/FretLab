@@ -172,9 +172,9 @@ const StudioMixer: React.FC = () => {
       width: '100%',
       maxWidth: 'none',
       margin: '0 auto',
-      background: '#0d0e14',
+      background: 'var(--bg-panel)',
       borderRadius: '8px',
-      border: '1px solid rgba(255,255,255,0.08)',
+      border: '1px solid var(--border-color)',
       overflow: 'hidden',
       fontFamily: "'Inter', system-ui, sans-serif",
     }}>
@@ -182,16 +182,16 @@ const StudioMixer: React.FC = () => {
       {/* ===== HEADER ===== */}
       <div style={{
         padding: '10px 16px',
-        background: 'linear-gradient(180deg, #151620 0%, #0d0e14 100%)',
-        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        background: 'linear-gradient(180deg, var(--bg-secondary), var(--bg-panel))',
+        borderBottom: '1px solid var(--border-color)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
       }}>
-        <span style={{ fontSize: '13px', fontWeight: 800, color: 'rgba(255,255,255,0.4)', letterSpacing: '1px', textTransform: 'uppercase' }}>
+        <span style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '1px', textTransform: 'uppercase' }}>
 {t.studioMixer.title}
         </span>
-        <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.2)', letterSpacing: '0.5px' }}>
+        <span style={{ fontSize: '10px', color: 'var(--text-secondary)', letterSpacing: '0.5px' }}>
           {t.studioMixer.master}
         </span>
       </div>
@@ -214,9 +214,9 @@ const StudioMixer: React.FC = () => {
               flex: '1 1 0',
               minWidth: '72px',
               maxWidth: 'none',
-              background: 'rgba(255,255,255,0.02)',
+              background: 'var(--color-surface-1)',
               borderRadius: '8px',
-              border: '1px solid rgba(255,255,255,0.05)',
+              border: '1px solid var(--border-color)',
               padding: '8px 6px',
               display: 'flex',
               flexDirection: 'column',
@@ -231,11 +231,11 @@ const StudioMixer: React.FC = () => {
                 style={{
                   width: '100%',
                   height: '150px',
-                  background: 'rgba(0,0,0,0.4)',
+                  background: 'var(--bg-secondary)',
                   borderRadius: '4px',
                   position: 'relative',
                   overflow: 'hidden',
-                  border: '1px solid rgba(255,255,255,0.05)',
+                  border: '1px solid var(--border-color)',
                   cursor: 'pointer',
                 }}
                 onMouseDown={(e) => handleVuMouseDown(ch.key, e)}
@@ -247,7 +247,9 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
                   left: 0,
                   width: '100%',
                   height: `${vuPercent}%`,
-                  background: `linear-gradient(0deg, ${ch.color}44, ${ch.color})`,
+                  background: ch.key === 'master'
+                    ? 'linear-gradient(0deg, var(--color-accent-soft), var(--accent))'
+                    : `linear-gradient(0deg, ${ch.color}44, ${ch.color})`,
                   transition: 'height 0.15s ease',
                   borderRadius: '2px',
                 }} />
@@ -259,7 +261,7 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
                   transform: 'translateX(-50%)',
                   fontSize: '10px',
                   fontWeight: 700,
-                  color: 'rgba(255,255,255,0.7)',
+                  color: 'var(--text-primary)',
                   fontFamily: 'monospace',
                   textShadow: '0 1px 4px rgba(0,0,0,0.8)',
                   pointerEvents: 'none',
@@ -283,7 +285,7 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
               <span style={{
                 fontSize: '9px',
                 fontWeight: 800,
-                color: state.mute ? 'rgba(255,255,255,0.2)' : ch.color,
+                color: state.mute ? 'var(--text-muted)' : ch.key === 'master' ? 'var(--text-primary)' : ch.color,
                 letterSpacing: '0.5px',
                 textTransform: 'uppercase',
                 textAlign: 'center',
@@ -326,15 +328,15 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
       {/* ===== EQ SECTION ===== */}
       <div style={{
         margin: '4px 12px 12px',
-        background: 'rgba(255,255,255,0.015)',
+        background: 'var(--color-surface-1)',
         borderRadius: '8px',
-        border: '1px solid rgba(255,255,255,0.04)',
+        border: '1px solid var(--border-color)',
         padding: '10px 12px',
       }}>
         <div style={{
           fontSize: '10px',
           fontWeight: 800,
-          color: 'rgba(255,255,255,0.25)',
+          color: 'var(--text-muted)',
           letterSpacing: '1px',
           textTransform: 'uppercase',
           marginBottom: '10px',
@@ -357,7 +359,7 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
                 width: '52px',
                 height: '52px',
                 borderRadius: '50%',
-                background: `rgba(255,255,255,0.05)`,
+                background: 'var(--color-surface-3)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -369,11 +371,11 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
                   width: '34px',
                   height: '34px',
                   borderRadius: '50%',
-                  background: '#1a1b24',
+                  background: 'var(--bg-secondary)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  border: '1px solid rgba(255,255,255,0.06)',
+                  border: '1px solid var(--border-color)',
                 }}>
                   <div style={{
                     width: '3px',
@@ -405,7 +407,7 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
               <span style={{
                 fontSize: '9px',
                 fontWeight: 700,
-                color: 'rgba(255,255,255,0.3)',
+                color: 'var(--text-muted)',
                 letterSpacing: '0.5px',
               }}>
                 {band.label}
@@ -414,7 +416,7 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
               <span style={{
                 fontSize: '8px',
                 fontWeight: 600,
-                color: 'rgba(255,255,255,0.15)',
+                color: 'var(--text-muted)',
                 fontFamily: 'monospace',
               }}>
                 {band.freq}
@@ -423,7 +425,7 @@ title={`${t.studioMixer.volumeTitle}: ${state.volume} dB`}
               <span style={{
                 fontSize: '10px',
                 fontWeight: 800,
-                color: eq[band.key] !== 0 ? band.color : 'rgba(255,255,255,0.2)',
+                color: eq[band.key] !== 0 ? band.color : 'var(--text-muted)',
                 fontFamily: 'monospace',
               }}>
                 {eq[band.key] > 0 ? `+${eq[band.key]}` : eq[band.key]}
