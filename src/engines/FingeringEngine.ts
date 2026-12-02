@@ -13,47 +13,61 @@ export interface FingeringAssignment {
 export function assignFingering(frets: readonly (number | null | 'x')[]): FingeringAssignment {
   const fingers = Array<number>(frets.length).fill(0);
   const mutedStrings = frets.flatMap((fret, string) => fret === null || fret === 'x' ? [string] : []);
-  const fretGroups = new Map<number, number[]>();
 
-  frets.forEach((fret, string) => {
-    if (typeof fret !== 'number' || fret === 0) return;
-    const strings = fretGroups.get(fret) ?? [];
-    strings.push(string);
-    fretGroups.set(fret, strings);
-  });
-
-  const runs = [...fretGroups.entries()].flatMap(([fret, strings]) => {
-    const fretRuns: number[][] = [];
-    strings.forEach(string => {
-      const current = fretRuns[fretRuns.length - 1];
-      if (current && current[current.length - 1] === string - 1) current.push(string);
-      else fretRuns.push([string]);
-    });
-    return fretRuns.map(run => ({ fret, strings: run }));
-  });
-  const barre = runs
-    .filter(run => run.strings.length >= 2)
-    .sort((left, right) => right.strings.length - left.strings.length)[0];
-
-  let nextFinger = 1;
-  let playable = true;
-  const assignedBarre = new Set(barre?.strings ?? []);
-  if (barre) {
-    barre.strings.forEach(string => { fingers[string] = 1; });
-    nextFinger = 2;
+  const played = frets
+    .map((fret, string) => ({ fret, string }))
+    .filter((item): item is { fret: number; string: number } =>
+      typeof item.fret === 'number' && item.fret > 0,
+    );
+  if (played.length === 0) {
+    return { fingers, barre: undefined, mutedStrings, playable: true };
   }
 
-  runs.forEach(run => {
-    const remainingStrings = run.strings.filter(string => !assignedBarre.has(string));
-    remainingStrings.forEach(string => {
-      if (nextFinger > 4) {
-        playable = false;
-        return;
-      }
-      fingers[string] = nextFinger;
-      nextFinger++;
+  const lowestFret = Math.min(...played.map(item => item.fret));
+  const lowestStrings = played.filter(item => item.fret === lowestFret).map(item => item.string);
+
+  let barre: BarreAssignment | undefined;
+  if (lowestStrings.length >= 2) {
+    const sortedStrings = [...lowestStrings].sort((left, right) => left - right);
+    const contiguousRuns: number[][] = [];
+    sortedStrings.forEach(string => {
+      const current = contiguousRuns[contiguousRuns.length - 1];
+      if (current && current[current.length - 1] === string - 1) current.push(string);
+      else contiguousRuns.push([string]);
     });
-  });
+    const longestRun = contiguousRuns.sort((left, right) => right.length - left.length)[0];
+    if (longestRun.length >= 2) {
+      const fullSixStringBarre = lowestFret > 0 &&
+        lowestStrings.includes(0) &&
+        lowestStrings.length >= 3 &&
+        sortedStrings[sortedStrings.length - 1] === 5;
+      const strings = fullSixStringBarre
+        ? [0, 1, 2, 3, 4, 5]
+        : longestRun;
+      barre = { fret: lowestFret, strings };
+      lowestStrings.forEach(string => { fingers[string] = 1; });
+    }
+  }
+
+  const assignedStrings = new Set(
+    barre
+      ? played.filter(item => item.fret === lowestFret).map(item => item.string)
+      : [],
+  );
+  const remaining = played
+    .filter(item => !assignedStrings.has(item.string))
+    .sort((left, right) => left.fret - right.fret || left.string - right.string);
+
+  let nextFinger = barre ? 2 : 1;
+  let playable = true;
+  for (const item of remaining) {
+    if (fingers[item.string] !== 0) continue;
+    if (nextFinger > 4) {
+      playable = false;
+      break;
+    }
+    fingers[item.string] = nextFinger++;
+  }
 
   return {
     fingers,

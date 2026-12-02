@@ -260,8 +260,10 @@ function chooseGuitarPosition(note: string, previousMidi: number | null): { stri
       if (midi < 55 || midi > 81 || midi % 12 !== targetClass) continue;
 
       const motionCost = previousMidi === null ? Math.abs(midi - 67) * 0.35 : Math.abs(midi - previousMidi);
+      const leap = previousMidi === null ? 0 : Math.abs(midi - previousMidi);
+      const leapCost = leap <= 7 ? 0 : leap <= 12 ? (leap - 7) * 4 : 30 + (leap - 12) * 8;
       const positionCost = Math.abs(fret - 7) * 0.08;
-      const cost = motionCost + positionCost;
+      const cost = motionCost + leapCost + positionCost;
       if (cost < bestCost) {
         best = { string, fret, midi };
         bestCost = cost;
@@ -442,14 +444,41 @@ export function generateMelodyEvents(
           const tones = chordTones.length > 0 ? chordTones : [safeScale[0]];
           note = isCadence ? tones[0] : pickChordTone(tones, previousMidi, random);
         } else {
-          const contourIndex = (slotIndex + barOffset * 2 + contourRotation) % contour.length;
           const selectedContour = isAnswer ? answerContour : contour;
-          const scaleOffset = selectedContour
-            .slice(0, contourIndex + 1)
-            .reduce((sum, step) => sum + step, 0);
-          const anchorDegree = nearestScaleDegree(chordTones[0], safeScale);
-          const noteIndex = (anchorDegree + scaleOffset % safeScale.length + safeScale.length) % safeScale.length;
-          note = safeScale[noteIndex];
+          const contourIndex = (slotIndex + barOffset * 2 + contourRotation) % selectedContour.length;
+          const preferredStep = selectedContour[contourIndex];
+          const anchorDegree = previousMidi === null
+            ? nearestScaleDegree(chordTones[0], safeScale)
+            : (() => {
+              let nearest = 0;
+              let nearestMidi = Number.POSITIVE_INFINITY;
+              safeScale.forEach((candidate, index) => {
+                const candidateMidi = chooseGuitarPosition(candidate, previousMidi).midi;
+                if (Math.abs(candidateMidi - previousMidi) < nearestMidi) {
+                  nearest = index;
+                  nearestMidi = Math.abs(candidateMidi - previousMidi);
+                }
+              });
+              return nearest;
+            })();
+
+          const stepDirection = preferredStep >= 0 ? 1 : -1;
+          const stepSize = Math.abs(preferredStep) <= 1 ? 1 : 2;
+          const candidates = [
+            (anchorDegree + stepDirection * stepSize + safeScale.length) % safeScale.length,
+            (anchorDegree + stepDirection + safeScale.length) % safeScale.length,
+            (anchorDegree + stepSize * (stepDirection * -1) + safeScale.length) % safeScale.length,
+            anchorDegree,
+          ];
+          let chosenIndex = candidates[0];
+          if (previousMidi !== null) {
+            const smooth = candidates.find(index => {
+              const midi = chooseGuitarPosition(safeScale[index], previousMidi).midi;
+              return Math.abs(midi - previousMidi) <= 5;
+            });
+            if (smooth !== undefined) chosenIndex = smooth;
+          }
+          note = safeScale[chosenIndex];
         }
 
         const previousBeforePosition = previousMidi;

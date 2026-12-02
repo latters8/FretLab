@@ -87,13 +87,15 @@ export function generateEchoPhrase(
         : candidates;
     const distinct = allowed.filter(note => note.midi !== previous.midi);
     const pool = distinct.length > 0 ? distinct : allowed.length > 0 ? allowed : candidates;
-    const nearby = pool.filter(note => Math.abs(note.midi - previous.midi) <= 9);
-    const choices = nearby.length > 0 ? nearby : pool;
+    const stepwise = pool.filter(note => Math.abs(note.midi - previous.midi) <= 5);
+    const choices = stepwise.length > 0 ? stepwise : pool.filter(note => Math.abs(note.midi - previous.midi) <= 7);
+    const availableChoices = choices.length > 0 ? choices : pool;
     const direction = contour[index % contour.length];
-    const scored = choices.map(note => {
+    const scored = availableChoices.map(note => {
       const interval = note.midi - previous.midi;
-      const directionPenalty = Math.sign(interval) === direction ? 0 : 3;
-      return { note, score: Math.abs(Math.abs(interval) - 3.5) + directionPenalty };
+      const directionPenalty = interval !== 0 && Math.sign(interval) === direction ? 0 : 2;
+      const leapPenalty = Math.abs(interval) <= 2 ? 0 : Math.abs(interval) <= 5 ? 1 : 4;
+      return { note, score: leapPenalty + directionPenalty };
     });
     const bestScore = Math.min(...scored.map(candidate => candidate.score));
     const bestCandidates = scored

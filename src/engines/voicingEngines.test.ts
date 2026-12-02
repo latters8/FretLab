@@ -45,6 +45,16 @@ describe('chord voicing engines', () => {
     expect(result.barre?.strings).toEqual([0, 1, 2]);
   });
 
+  it('uses finger 1 for barre and assigns remaining fingers 2-4 in fret order', () => {
+    const openC = assignFingering(['x', 3, 2, 0, 1, 0]);
+    expect(openC.fingers).toEqual([0, 3, 2, 0, 1, 0]);
+    expect(openC.barre).toBeUndefined();
+
+    const fMajor = assignFingering([1, 3, 3, 2, 1, 1]);
+    expect(fMajor.barre?.strings).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(fMajor.fingers).toEqual([1, 3, 4, 2, 1, 1]);
+  });
+
   it('rejects incompatible tensions and accepts root-qualified chord names', () => {
     expect(validateTensions('Cmaj7', ['11']).allowed).toEqual([]);
     expect(validateTensions('maj7', ['9']).allowed).toEqual(['9']);
