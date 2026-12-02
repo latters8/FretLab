@@ -318,6 +318,7 @@ export function generateMelodyEvents(
   const resolvedRhythm = resolveRhythm(arrangement.genre, rhythm);
   const events: GeneratedMelodyEvent[] = [];
   let previousMidi: number | null = null;
+  let previousScaleIndex = -1;
 
   const getChordAt = (bar: number, beat = 0) => {
     const absoluteBeat = bar * beatsPerBar + beat;
@@ -442,66 +443,72 @@ export function generateMelodyEvents(
 
         if (strongBeat || isCadence) {
           const tones = chordTones.length > 0 ? chordTones : [safeScale[0]];
-          note = isCadence ? tones[0] : pickChordTone(tones, previousMidi, random);
+          if (isCadence) {
+            const rootTone = tones[0];
+            note = rootTone;
+          } else {
+            const reachable = tones.map(normalizePitch).filter(note => pitchClass(note) >= 0);
+            const previous = previousMidi;
+            const candidates = reachable.length > 0 ? reachable : [safeScale[0]];
+            const smoothCandidates = previous === null
+              ? candidates
+              : candidates
+                .map(candidate => ({ candidate, midi: chooseGuitarPosition(candidate, previous).midi }))
+                .sort((left, right) =>
+                  Math.abs(left.midi - previous) - Math.abs(right.midi - previous),
+                )
+                .slice(0, Math.min(2, candidates.length))
+                .map(item => item.candidate);
+            note = smoothCandidates[Math.floor(random() * smoothCandidates.length)] ?? candidates[0];
+          }
         } else {
           const selectedContour = isAnswer ? answerContour : contour;
           const contourIndex = (slotIndex + barOffset * 2 + contourRotation) % selectedContour.length;
           const preferredStep = selectedContour[contourIndex];
-          const anchorDegree = previousMidi === null
-            ? nearestScaleDegree(chordTones[0], safeScale)
-            : (() => {
-              let nearest = 0;
-              let nearestMidi = Number.POSITIVE_INFINITY;
-              safeScale.forEach((candidate, index) => {
-                const candidateMidi = chooseGuitarPosition(candidate, previousMidi).midi;
-                if (Math.abs(candidateMidi - previousMidi) < nearestMidi) {
-                  nearest = index;
-                  nearestMidi = Math.abs(candidateMidi - previousMidi);
-                }
-              });
-              return nearest;
-            })();
-
+          if (previousScaleIndex < 0) {
+            previousScaleIndex = nearestScaleDegree(chordTones[0], safeScale);
+          }
           const stepDirection = preferredStep >= 0 ? 1 : -1;
           const stepSize = Math.abs(preferredStep) <= 1 ? 1 : 2;
-          const candidates = [
-            (anchorDegree + stepDirection * stepSize + safeScale.length) % safeScale.length,
-            (anchorDegree + stepDirection + safeScale.length) % safeScale.length,
-            (anchorDegree + stepSize * (stepDirection * -1) + safeScale.length) % safeScale.length,
-            anchorDegree,
+          const candidateIndices = [
+            (previousScaleIndex + stepDirection * stepSize + safeScale.length) % safeScale.length,
+            (previousScaleIndex + stepDirection + safeScale.length) % safeScale.length,
+            (previousScaleIndex + stepDirection * -1 + safeScale.length) % safeScale.length,
+            previousScaleIndex,
           ];
-          let chosenIndex = candidates[0];
+          let chosenIndex = candidateIndices[0];
           if (previousMidi !== null) {
-            const smooth = candidates.find(index => {
-              const midi = chooseGuitarPosition(safeScale[index], previousMidi).midi;
-              return Math.abs(midi - previousMidi) <= 5;
-            });
-            if (smooth !== undefined) chosenIndex = smooth;
+            const smoothCandidates = candidateIndices
+              .map(index => ({ index, midi: chooseGuitarPosition(safeScale[index], previousMidi).midi }))
+              .filter(item => Math.abs(item.midi - previousMidi) <= 5)
+              .sort((left, right) => Math.abs(left.midi - previousMidi) - Math.abs(right.midi - previousMidi));
+            if (smoothCandidates.length > 0) chosenIndex = smoothCandidates[0].index;
           }
+          previousScaleIndex = chosenIndex;
           note = safeScale[chosenIndex];
         }
 
         const previousBeforePosition = previousMidi;
         const position = chooseGuitarPosition(note, previousBeforePosition);
         previousMidi = position.midi;
-        const durationBeats = Math.max(0.25, Math.min(
-          slot.durationBeats,
+        const scaleIndex = safeScale.findIndex(candidate => normalizePitch(candidate) === normalizePitch(note));
+        if (scaleIndex >= 0) previousScaleIndex = scaleIndex;
+        const rawDuration = slot.durationBeats;
+        const melodicDuration = rhythm === 'triplets'
+          ? Math.min(0.42, rawDuration)
+          : Math.max(0.5, rawDuration);
+        const availableDuration = Math.max(
+          0.25,
           (isPhraseEnd ? phraseEndBeat : beatsPerBar) - slot.beat,
-        ));
+        );
+        const durationBeats = Math.min(
+          Math.max(0.5, melodicDuration),
+          availableDuration,
+        );
 
         let articulation: GeneratedMelodyEvent['articulation'] = 'none';
         if (isCadence && style.vibratoOnPhraseEnd) {
           articulation = 'vibrato';
-        } else if (style.bendUsage === 'frequent' && slot.beat >= 1.5 && random() < 0.18) {
-          articulation = 'bend';
-        } else if (!strongBeat && previousBeforePosition !== null && Math.abs(position.midi - previousBeforePosition) >= 2 &&
-          (arrangement.genre === 'Rock' || arrangement.genre === 'Hard Rock' ||
-           arrangement.genre === 'Blues Rock' || arrangement.genre === 'Blues') &&
-          random() < 0.12) {
-          articulation = 'slide';
-        } else if ((arrangement.genre === 'Metal' || arrangement.genre === 'Thrash Metal') &&
-          durationBeats <= 0.5 && random() < 0.22) {
-          articulation = random() < 0.5 ? 'hammer' : 'pull';
         }
 
         events.push({
@@ -520,13 +527,22 @@ export function generateMelodyEvents(
       });
 
       if (isPhraseEnd && hasFollowingPhrase) {
+        const restBeat = barStart + phraseEndBeat;
+        const lastBeforeRest = events
+          .filter(event => event.track === 'melody' && event.beatStart < restBeat)
+          .sort((left, right) => right.beatStart - left.beatStart)[0];
+        if (lastBeforeRest) {
+          const remaining = restBeat - lastBeforeRest.beatStart;
+          lastBeforeRest.durationBeats = Math.max(0.25, remaining);
+          lastBeforeRest.duration = durationName(lastBeforeRest.durationBeats);
+        }
         events.push({
           track: 'melody',
           pitch: safeScale[0],
           string: 2,
           fret: null,
           isRest: true,
-          beatStart: barStart + phraseEndBeat,
+          beatStart: restBeat,
           durationBeats: pauseBeats,
           velocity: 0,
           articulation: 'none',

@@ -107,7 +107,7 @@ export function generateEchoPhrase(
       pool[0])
       : bestCandidates[Math.floor(random() * bestCandidates.length)];
     previous = selected;
-    const durationChoices = safeLevel <= 2 ? [0.75, 1] : [0.5, 0.75, 1, 1.5];
+    const durationChoices = safeLevel <= 2 ? [0.75, 1] : [0.75, 1, 1.25];
     const durationBeats = isEnding
       ? 1.5
       : safeLevel <= 2
