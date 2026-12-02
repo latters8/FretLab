@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { CHORD_DB, generateFallbackVoicing, type Voicing } from '../../services/ChordDatabase';
+import { assignFingering } from '../../engines/FingeringEngine';
 
 interface ModalProps {
   chord: string;
@@ -68,6 +69,8 @@ const ChordDictionaryModal: React.FC<ModalProps> = ({ chord, highlightVoicing, o
     const height = 140;
     const stringSpacing = 20;
     const fretSpacing = 25;
+    const fingering = assignFingering(voicing.frets);
+    const barre = fingering.barre;
 
     return (
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ overflow: 'visible' }}>
@@ -82,6 +85,17 @@ const ChordDictionaryModal: React.FC<ModalProps> = ({ chord, highlightVoicing, o
         {[0, 1, 2, 3, 4].map((i) => (
           <line key={`fret-${i}`} x1="10" y1={20 + i * fretSpacing} x2="110" y2={20 + i * fretSpacing} stroke="var(--border-color)" strokeWidth={i === 0 && voicing.baseFret === 1 ? 4 : 1} />
         ))}
+        {barre && barre.strings.length >= 2 && (
+          <line
+            x1={10 + Math.min(...barre.strings) * stringSpacing}
+            y1={20 + (barre.fret - voicing.baseFret + 0.5) * fretSpacing}
+            x2={10 + Math.max(...barre.strings) * stringSpacing}
+            y2={20 + (barre.fret - voicing.baseFret + 0.5) * fretSpacing}
+            stroke={isHighlighted ? "var(--accent-blue)" : "var(--accent)"}
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+        )}
         {voicing.frets.map((fret, stringIdx) => {
           const x = 10 + stringIdx * stringSpacing;
           if (fret === 'x') return <text key={`mute-${stringIdx}`} x={x - 4} y="10" fill="var(--text-muted)" fontSize="12" fontWeight="bold">x</text>;
@@ -89,7 +103,13 @@ const ChordDictionaryModal: React.FC<ModalProps> = ({ chord, highlightVoicing, o
           
           const relativeFret = (fret as number) - voicing.baseFret + 1;
           const y = 20 + (relativeFret - 0.5) * fretSpacing;
-          return <circle key={`dot-${stringIdx}`} cx={x} cy={y} r="6" fill={isHighlighted ? "var(--accent-blue)" : "var(--accent)"} stroke="#000" strokeWidth="2" />;
+          const finger = fingering.fingers[stringIdx];
+          return (
+            <g key={`dot-${stringIdx}`}>
+              <circle cx={x} cy={y} r="7" fill={isHighlighted ? "var(--accent-blue)" : "var(--accent)"} stroke="#000" strokeWidth="2" />
+              <text x={x} y={y + 3} fill="#000" fontSize="8" fontWeight="900" textAnchor="middle">{finger > 0 ? finger : '•'}</text>
+            </g>
+          );
         })}
       </svg>
     );

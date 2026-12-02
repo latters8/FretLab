@@ -6,6 +6,7 @@ import { CHORD_TYPES, getChordTypeDefinition } from '../../data/chordTypes';
 import { AVAILABLE_TENSIONS, validateTensions, type TensionId } from '../../engines/TensionEngine';
 import { generateVoicings } from '../../engines/VoicingGenerator';
 import { orderVoicingsByVoiceLeading } from '../../engines/VoiceLeadingEngine';
+import { assignFingering, type BarreAssignment, type FingeringAssignment } from '../../engines/FingeringEngine';
 
 const ROOTS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -75,6 +76,11 @@ const STRINGS = ['E', 'A', 'D', 'G', 'B', 'e'];
 interface Props {
   targetChord?: string | null;
 }
+
+type DictionaryVoicing = Voicing & {
+  fingering: FingeringAssignment;
+  barres: BarreAssignment[];
+};
 
 const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
   const { t } = useTranslation();
@@ -163,7 +169,16 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
     setReferenceVoicingId('');
   }, [selectedSuffix]);
 
-  const getVoicings = (): Voicing[] => {
+  const getVoicings = (): DictionaryVoicing[] => {
+    const enrichVoicing = (voicing: Voicing): DictionaryVoicing => {
+      const fingering = assignFingering(voicing.frets);
+      return {
+        ...voicing,
+        fingering,
+        barres: fingering.barre ? [fingering.barre] : [],
+      };
+    };
+
     try {
       const generated = generateVoicings(currentChordName, {
         tensions: selectedTensions,
@@ -176,6 +191,8 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
             name: voicing.label,
             baseFret: playedFrets.length > 0 ? Math.min(...playedFrets) : 1,
             frets,
+            fingering: voicing.fingering,
+            barres: voicing.barres,
           };
         });
       }
@@ -183,8 +200,8 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
       console.warn('Generated voicing unavailable, using fallback:', currentChordName, error);
     }
 
-    if (CHORD_DB[currentChordName]) return CHORD_DB[currentChordName];
-    return generateFallbackVoicing(currentChordName);
+    const fallback = CHORD_DB[currentChordName] ?? generateFallbackVoicing(currentChordName);
+    return fallback.map(enrichVoicing);
   };
 
   const voicings = getVoicings();
@@ -351,6 +368,14 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
                               {[0, 1, 2, 3, 4, 5, 6].map(row => <line key={`fret-${row}`} x1="40" y1={40 + row * 32} x2="200" y2={40 + row * 32} stroke="var(--border-color)" strokeWidth={row === 0 && diagramBase === 1 ? 4 : 1.5} />)}
                               {[0, 1, 2, 3, 4, 5].map(string => <line key={`string-${string}`} x1={40 + string * 32} y1="40" x2={40 + string * 32} y2="232" stroke="var(--text-muted)" strokeOpacity="0.55" strokeWidth="1.5" />)}
                               {diagramBase > 1 && <text x="15" y="58" fill="var(--accent)" fontSize="12" textAnchor="middle">{diagramBase}fr</text>}
+                          {voicing.barres.map((barre, barreIdx) => {
+                            const relativeFret = barre.fret - diagramBase + 1;
+                            if (relativeFret < 1 || relativeFret > 6) return null;
+                            const y = 40 + (relativeFret - 0.5) * 32;
+                            const minString = Math.min(...barre.strings);
+                            const maxString = Math.max(...barre.strings);
+                            return <line key={`explorer-barre-${barreIdx}`} x1={40 + minString * 32} y1={y} x2={40 + maxString * 32} y2={y} stroke="var(--accent)" strokeWidth="9" strokeLinecap="round" />;
+                          })}
                               {STRINGS.map((string, index) => {
                                 const fret = voicing.frets[index];
                                 const x = 40 + index * 32;
@@ -358,8 +383,8 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
                                 if (fret === 0) return <circle key={`open-${index}`} cx={x} cy="26" r="5" fill="none" stroke="var(--text-secondary)" strokeWidth="2" />;
                                 const relativeFret = fret - diagramBase + 1;
                                 if (relativeFret < 1 || relativeFret > 6) return null;
-                                const note = voicing.notes.find(item => item.string === index);
-                                return <g key={`note-${index}`}><circle cx={x} cy={40 + (relativeFret - 0.5) * 32} r="12" fill="var(--accent)" /><text x={x} y={44 + (relativeFret - 0.5) * 32} fill="var(--text-on-accent)" fontSize="9" fontWeight="700" textAnchor="middle">{note?.pitchClass ?? string}</text></g>;
+                            const finger = voicing.fingering.fingers[index];
+                            return <g key={`note-${index}`}><circle cx={x} cy={40 + (relativeFret - 0.5) * 32} r="12" fill="var(--accent)" /><text x={x} y={44 + (relativeFret - 0.5) * 32} fill="var(--text-on-accent)" fontSize="9" fontWeight="700" textAnchor="middle">{finger > 0 ? finger : '•'}</text></g>;
                               })}
                               {STRINGS.map((string, index) => <text key={`label-${index}`} x={40 + index * 32} y="258" fill="var(--text-muted)" fontSize="10" textAnchor="middle">{string}</text>)}
                             </svg>
@@ -468,6 +493,27 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
                   {STRINGS.map((letter, i) => (
                     <text key={`lbl-${i}`} x={40 + i * 32} y="270" fill="var(--text-muted)" fontSize="11" fontWeight="800" textAnchor="middle">{letter}</text>
                   ))}
+                  {voicing.barres.map((barre, barreIdx) => {
+                    if (barre.strings.length < 2) return null;
+                    const relativeFret = barre.fret - voicing.baseFret + 1;
+                    if (relativeFret < 1 || relativeFret > 5) return null;
+                    const gridY = 50 + (relativeFret - 1) * 40 + 20;
+                    const minString = Math.min(...barre.strings);
+                    const maxString = Math.max(...barre.strings);
+                    return (
+                      <line
+                        key={`barre-${barreIdx}`}
+                        x1={40 + minString * 32}
+                        y1={gridY}
+                        x2={40 + maxString * 32}
+                        y2={gridY}
+                        stroke="var(--accent)"
+                        strokeWidth="10"
+                        strokeLinecap="round"
+                        style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.7))' }}
+                      />
+                    );
+                  })}
                   {voicing.frets.map((fretVal, stringIdx) => {
                     const gridX = 40 + stringIdx * 32;
                     if (fretVal === 'x') return <text key={`x-${stringIdx}`} x={gridX} y="38" fill="#ff4d4d" fontSize="14" fontWeight="900" textAnchor="middle">✕</text>;
@@ -475,10 +521,11 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
                     const relativeFret = fretVal - voicing.baseFret + 1;
                     const gridY = 50 + (relativeFret - 1) * 40 + 20;
                     if (relativeFret >= 1 && relativeFret <= 5) {
+                      const finger = voicing.fingering.fingers[stringIdx];
                       return (
                         <g key={`dot-${stringIdx}`}>
                           <circle cx={gridX} cy={gridY} r="11" fill="var(--accent)" style={{ filter: 'drop-shadow(0 0 6px var(--accent))' }} />
-                          <text x={gridX} y={gridY + 4} fill="#000000" fontSize="11" fontWeight="900" textAnchor="middle">{fretVal}</text>
+                          <text x={gridX} y={gridY + 4} fill="#000000" fontSize="11" fontWeight="900" textAnchor="middle">{finger > 0 ? finger : '•'}</text>
                         </g>
                       );
                     }
