@@ -13,6 +13,8 @@ export const CHORD_DB: Record<string, Voicing[]> = {
   'C6': [{ name: 'Open', baseFret: 1, frets: ['x', 3, 2, 2, 1, 0] }],
   'Cadd9': [{ name: 'Open', baseFret: 1, frets: ['x', 3, 2, 0, 3, 0] }],
   'C9': [{ name: 'Open', baseFret: 1, frets: ['x', 3, 2, 3, 3, 3] }],
+  'C11': [{ name: 'Open shell', baseFret: 1, frets: ['x', 3, 5, 3, 3, 1] }],
+  'C13': [{ name: 'Open shell', baseFret: 1, frets: ['x', 3, 2, 3, 5, 3] }],
   'Am': [{ name: 'Open', baseFret: 1, frets: ['x', 0, 2, 2, 1, 0] }],
   'Am7': [{ name: 'Open', baseFret: 1, frets: ['x', 0, 2, 0, 1, 0] }],
   'A7': [{ name: 'Open', baseFret: 1, frets: ['x', 0, 2, 0, 2, 0] }],

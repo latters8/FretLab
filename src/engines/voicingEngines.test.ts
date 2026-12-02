@@ -99,6 +99,13 @@ describe('chord voicing engines', () => {
     expect(CHORD_DB.E.map(voicing => voicing.frets.join('-'))).toContain('0-2-2-1-0-0');
   });
 
+  it('keeps dominant 11 and 13 open shell voicings distinct', () => {
+    expect(getChordIntervals('C11')).toEqual([0, 4, 7, 10, 14, 17]);
+    expect(getChordIntervals('C13')).toEqual([0, 4, 7, 10, 21]);
+    expect(CHORD_DB.C11[0].frets.join('-')).toBe('x-3-5-3-3-1');
+    expect(CHORD_DB.C13[0].frets.join('-')).toBe('x-3-2-3-5-3');
+  });
+
   it('orders voicings by minimum pitch movement', () => {
     const [first, second, third] = generateVoicings('Cmaj7');
     expect(first).toBeDefined();
