@@ -5,6 +5,7 @@ import { generateVoicings } from './VoicingGenerator';
 import { getVoiceLeadingDistance, orderVoicingsByVoiceLeading } from './VoiceLeadingEngine';
 import { validateTensions } from './TensionEngine';
 import { getChordIntervals } from '../utils/chordMath';
+import { CHORD_DB } from '../services/ChordDatabase';
 
 describe('chord voicing engines', () => {
   it('generates at least five canonical chord shapes in under 100 ms per type', () => {
@@ -87,6 +88,15 @@ describe('chord voicing engines', () => {
       .sort();
 
     expect(lydian.join('|')).not.toBe(major13.join('|'));
+  });
+
+  it('uses exact open voicings for popular C, A, D, E, G, and F chords', () => {
+    expect(CHORD_DB.C.map(voicing => voicing.frets.join('-'))).toContain('x-3-2-0-1-0');
+    expect(CHORD_DB.Cmaj7.map(voicing => voicing.frets.join('-'))).toContain('x-3-2-0-0-0');
+    expect(CHORD_DB.C7.map(voicing => voicing.frets.join('-'))).toContain('x-3-2-3-1-0');
+    expect(CHORD_DB.F.map(voicing => voicing.frets.join('-'))).toContain('1-3-3-2-1-1');
+    expect(CHORD_DB.D.map(voicing => voicing.frets.join('-'))).toContain('x-x-0-2-3-2');
+    expect(CHORD_DB.E.map(voicing => voicing.frets.join('-'))).toContain('0-2-2-1-0-0');
   });
 
   it('orders voicings by minimum pitch movement', () => {

@@ -179,6 +179,9 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
       };
     };
 
+    const canonical = CHORD_DB[currentChordName];
+    if (canonical) return canonical.map(enrichVoicing);
+
     try {
       const generated = generateVoicings(currentChordName, {
         tensions: selectedTensions,
@@ -200,7 +203,7 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
       console.warn('Generated voicing unavailable, using fallback:', currentChordName, error);
     }
 
-    const fallback = CHORD_DB[currentChordName] ?? generateFallbackVoicing(currentChordName);
+    const fallback = generateFallbackVoicing(currentChordName);
     return fallback.map(enrichVoicing);
   };
 
