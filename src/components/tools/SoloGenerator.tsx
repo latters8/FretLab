@@ -1590,7 +1590,7 @@ const totalBars = progression.length || 4;
                             <text
                               x={noteX}
                               y={noteY + 4}
-                              fill={isNoteActive ? 'var(--text-on-accent)' : 'var(--text-primary)'}
+                              fill="var(--text-primary)"
                               fontSize={isNoteActive ? 14 : 12}
                               fontWeight={900}
                               fontFamily="monospace"

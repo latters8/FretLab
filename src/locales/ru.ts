@@ -40,7 +40,7 @@ nav: {
     themeDefault: 'По умолчанию',
     themeNebula: 'Nebula',
     themeTitanium: 'Citrine',
-    themeCrimson: 'Onyx',
+    themeCrimson: 'Sakura',
     switchLang: 'Переключить язык',
     switchToEn: 'Switch to English',
     switchToRu: 'Переключить на русский',

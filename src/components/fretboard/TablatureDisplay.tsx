@@ -286,14 +286,14 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
 
               {/* Подсветка активной ноты */}
               {isActive && (
-                <circle cx={x} cy={y} r={noteSize/2 + 6} fill="var(--accent)" opacity="0.8" style={{ filter: 'drop-shadow(0 0 16px var(--accent))' }} />
+                <circle cx={x} cy={y} r={noteSize/2 + 6} fill="var(--accent)" opacity="0.2" style={{ filter: 'drop-shadow(0 0 16px var(--accent))' }} />
               )}
 
               {/* Цифра лада */}
               {showFretNumbers ? (
                 <text 
                   x={x} y={y + (compact ? 5 : 6)} 
-                  fill={isActive ? 'var(--text-on-accent)' : (isLegato ? '#9be9bd' : (note.technique !== 'none' && note.technique !== 'mute' ? durationColor : 'var(--text-primary)'))}
+                  fill={isActive ? 'var(--text-primary)' : (isLegato ? '#9be9bd' : (note.technique !== 'none' && note.technique !== 'mute' ? durationColor : 'var(--text-primary)'))}
                   fontSize={isActive ? "20" : "18"} 
                   fontWeight={900} 
                   fontFamily="monospace" 
