@@ -217,7 +217,7 @@ padding: isMobile ? '12px' : '16px',
           {t.fretboard.title}
         </span>
         <Button
-          variant={practiceOpen ? 'secondary' : 'ghost'}
+          variant="primary"
           active={practiceOpen}
           size="sm"
           onClick={() => setPracticeOpen(value => !value)}
