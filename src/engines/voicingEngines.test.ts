@@ -4,10 +4,11 @@ import { assignFingering } from './FingeringEngine';
 import { generateVoicings } from './VoicingGenerator';
 import { getVoiceLeadingDistance, orderVoicingsByVoiceLeading } from './VoiceLeadingEngine';
 import { validateTensions } from './TensionEngine';
+import { getChordIntervals } from '../utils/chordMath';
 
 describe('chord voicing engines', () => {
   it('generates at least five canonical chord shapes in under 100 ms per type', () => {
-    expect(CANONICAL_CHORD_TYPES).toHaveLength(40);
+    expect(CANONICAL_CHORD_TYPES).toHaveLength(42);
     const failures: string[] = [];
 
     CANONICAL_CHORD_TYPES.forEach(type => {
@@ -58,6 +59,20 @@ describe('chord voicing engines', () => {
   it('rejects incompatible tensions and accepts root-qualified chord names', () => {
     expect(validateTensions('Cmaj7', ['11']).allowed).toEqual([]);
     expect(validateTensions('maj7', ['9']).allowed).toEqual(['9']);
+  });
+
+  it('keeps altered dominant chord intervals and voicings distinct', () => {
+    const names = ['C7', 'C7b5', 'C7#5', 'C7b9', 'C7#9', 'C7#11', 'C7b13', 'C7alt'];
+    const intervalSignatures = names.map(name => getChordIntervals(name).join('-'));
+
+    expect(new Set(intervalSignatures).size).toBe(names.length);
+    expect(getChordIntervals('C7b5')).toEqual([0, 4, 6, 10]);
+    expect(getChordIntervals('C7#5')).toEqual([0, 4, 8, 10]);
+
+    const voicingSignatures = names.map(name =>
+      generateVoicings(name).map(voicing => voicing.frets.join('-')).sort().join('|'),
+    );
+    expect(voicingSignatures[1]).not.toBe(voicingSignatures[2]);
   });
 
   it('orders voicings by minimum pitch movement', () => {

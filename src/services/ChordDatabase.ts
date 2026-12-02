@@ -85,6 +85,12 @@ export const generateFallbackVoicing = (chord: string): Voicing[] => {
   else if (q === '7') {
     add('E-Shape (Drop 2)', [F6, 'x', F6, F6+1, F6, 'x']);
     add('A-Shape (Drop 2)', ['x', F5, F5+2, F5, F5+2, 'x']);
+  } else if (q === '7b5') {
+    add('E-Shape (b5)', [F6, 'x', F6, F6+1, F6-1, 'x']);
+    add('A-Shape (b5)', ['x', F5, F5+1, F5, F5+2, 'x']);
+  } else if (q === '7#5') {
+    add('E-Shape (#5)', [F6, 'x', F6+1, F6+1, F6, 'x']);
+    add('A-Shape (#5)', ['x', F5, F5+2, F5, F5+3, 'x']);
   } else if (q === '9') {
     add('A-Shape (9)', ['x', F5, F5-1, F5, F5, 'x']);
     add('E-Shape (9)', [F6, 'x', F6-1, F6, F6, 'x']);

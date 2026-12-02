@@ -75,6 +75,8 @@ export const CHORD_TYPES: ChordTypeDefinition[] = [
   canonicalType('dominantSus4', '7sus4', '7sus4', 'seventh', [0, 5, 7, 10], 'suspended', 2, 'Modal rock and dominant sus', ['mixolydian']),
   canonicalType('augmented7', 'aug7', 'Augmented 7', 'seventh', [0, 4, 8, 10], 'augmented', 4, 'Altered dominant harmony', ['altered']),
   canonicalType('major7Sharp5', 'maj7#5', 'Major 7#5', 'seventh', [0, 4, 8, 11], 'augmented', 4, 'Lydian augmented harmony', ['lydian-augmented']),
+  canonicalType('dominantFlat5', '7b5', 'Dominant 7b5', 'seventh', [0, 4, 6, 10], 'dominant', 4, 'Altered dominant with a lowered fifth', ['altered']),
+  canonicalType('dominantSharp5', '7#5', 'Dominant 7#5', 'seventh', [0, 4, 8, 10], 'dominant', 4, 'Augmented dominant harmony', ['whole-tone', 'altered']),
 
   canonicalType('dominant9', '9', 'Dominant 9', 'extended', [0, 4, 7, 10, 14], 'dominant', 3, 'Blues, funk, and jazz', ['mixolydian']),
   canonicalType('major9', 'maj9', 'Major 9', 'extended', [0, 4, 7, 11, 14], 'major', 3, 'Neo-soul and jazz', ['major', 'lydian']),
