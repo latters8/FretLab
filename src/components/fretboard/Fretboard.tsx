@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type React from 'react';
 import { isMusicMode, MUSIC_MODES, useMusic } from '../../context/MusicContext';
-import { audioManager } from '../../services/AudioManager';
+import { playNote } from '../../utils/audioEngine';
 import { Button } from '../ui/Button';
 import { useTranslation } from '../../context/LocaleContext';
 import { getScaleById, LEGACY_SCALE_IDS, SCALE_FAMILIES, SCALES } from '../../data/scales';
@@ -41,7 +41,7 @@ const DISPLAY_MODES: { value: DisplayMode; label: string }[] = [
 
 const Fretboard: React.FC<FretboardProps> = ({ practiceMode = false }) => {
   const { t, locale } = useTranslation();
-  const { keyNote, mode, guitarSoundMode, setGuitarSoundMode, getScaleNotes, setKeyNote, setMode } = useMusic();
+  const { keyNote, mode, getScaleNotes, setKeyNote, setMode } = useMusic();
   const [selectedScaleId, setSelectedScaleId] = useState<string>(() => LEGACY_SCALE_IDS[mode] ?? 'minor');
   const [practiceScaleRoot, setPracticeScaleRoot] = useState(keyNote);
   const practiceOpen = practiceMode;
@@ -131,13 +131,8 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
   const getNoteAtFret = (openNote: string, fret: number) =>
     ALL_NOTES[(ALL_NOTES.indexOf(openNote) + fret) % 12];
 
-  const handleNoteClick = async (note: string) => {
-    try {
-      await audioManager.init();
-      audioManager.playGuitarNote(`${note}4`, 0.8, undefined, 0.35, guitarSoundMode);
-    } catch (error) {
-      console.error('Fretboard note playback failed:', error);
-    }
+  const handleNoteClick = (note: string) => {
+    playNote(note, 0.8, 0.35);
   };
 
   const getFretLabel = (note: string): string => {
@@ -277,16 +272,6 @@ padding: isMobile ? '12px' : '16px',
 
         {/* Right: tuning + material + fret color */}
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <select
-            value={guitarSoundMode}
-            onChange={event => setGuitarSoundMode(event.target.value as 'samples' | 'synth')}
-            className="fl-select"
-            aria-label={t.fretboard.sound}
-          >
-            <option value="samples">{t.fretboard.analogSamples}</option>
-            <option value="synth">{t.fretboard.electroLead}</option>
-          </select>
-
           <select
             value={tuningName}
             onChange={(e) => setTuningName(e.target.value)}

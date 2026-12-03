@@ -79,9 +79,6 @@ nav: {
     arpeggios: 'Арпеджио',
     darkFrets: 'Тёмные лады',
     lightFrets: 'Светлые лады',
-    sound: 'Звук мелодии',
-    analogSamples: 'Аналог — сэмплы',
-    electroLead: 'Синтезатор — Electro Lead',
   },
   tablature: {
     title: 'AI Конструктор фраз',

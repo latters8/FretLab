@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import * as Tone from 'tone';
 import { useEarTrainingAudio } from '../../hooks/useEarTrainingAudio';
-import { useMusic } from '../../context/MusicContext';
 import { audioManager } from '../../services/AudioManager';
 import { generateEchoPhrase, type MelodyNote } from '../../engines/PhraseEchoEngine';
 import { getChordScaleRecommendations } from '../../data/chordScaleMap';
@@ -10,6 +9,7 @@ import { CHORD_TYPES } from '../../data/chordTypes';
 import { getScaleById } from '../../data/scales';
 import { parseChord } from '../../engines/TargetNoteEngine';
 import { Button } from '../ui/Button';
+import { isFretLabEasterEggSequence, notifyChordSelected, showSoloEasterEgg } from '../../utils/easterEggs';
 import './PracticeMode.css';
 
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -64,7 +64,6 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   keyNote, scaleId, locale, onScaleChange, onChordChange,
   targetPosition, showPassingNotes, onTargetPositionChange, onShowPassingNotesChange,
 }) => {
-  const { guitarSoundMode } = useMusic();
   const isRu = locale === 'ru';
   const [presetId, setPresetId] = useState<string>('ii-v-i');
   const [progression, setProgression] = useState<string[]>(() => makeProgression(keyNote, 'ii-v-i', scaleId));
@@ -201,7 +200,7 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
       phrase.forEach(note => {
         if (!note.isRest) {
           const time = Tone.now() + 0.05 + elapsedBeats * 60 / practiceBpm;
-          audioManager.playGuitarNote(note.pitch, `${note.durationBeats * 60 / practiceBpm}s`, time, 0.75, guitarSoundMode);
+          audioManager.playGuitarNote(note.pitch, `${note.durationBeats * 60 / practiceBpm}s`, time, 0.75);
         }
         elapsedBeats += note.durationBeats;
       });
@@ -227,6 +226,14 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   const updateCustomChord = (index: number, chord: string) => {
     setPresetId('custom');
     setProgression(current => current.map((item, itemIndex) => itemIndex === index ? chord : item));
+    notifyChordSelected(chord);
+  };
+
+  const toggleBackingTrack = () => {
+    const shouldStart = !isBackingPlaying;
+    setBackingError('');
+    if (shouldStart && isFretLabEasterEggSequence(progression)) showSoloEasterEgg();
+    setIsBackingPlaying(shouldStart);
   };
 
   const currentScale = getScaleById(scaleId);
@@ -299,10 +306,7 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
           variant="secondary"
           size="md"
           active={isBackingPlaying}
-          onClick={() => {
-            setBackingError('');
-            setIsBackingPlaying(value => !value);
-          }}
+          onClick={toggleBackingTrack}
           aria-pressed={isBackingPlaying}
         >
           {isBackingPlaying ? (isRu ? '■ Остановить' : '■ Stop') : (isRu ? '▶ Играть' : '▶ Play')}
@@ -315,7 +319,10 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
             size="md"
             key={`${index}-${chord}`}
             className="practice-mode__bar-button"
-            onClick={() => setActiveBar(index)}
+            onClick={() => {
+              setActiveBar(index);
+              notifyChordSelected(chord);
+            }}
             active={activeBar === index}
             aria-pressed={activeBar === index}
           >

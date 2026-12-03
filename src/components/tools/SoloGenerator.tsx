@@ -12,7 +12,7 @@ import PhraseSuggestionOverlay from './PhraseSuggestionOverlay';
 import { Button } from '../ui/Button';
 import { useTranslation } from '../../context/LocaleContext';
 import * as Tone from 'tone';
-import { audioManager } from '../../services/AudioManager';
+import { audioManager, type GuitarSoundMode } from '../../services/AudioManager';
 import {
   DrumPatterns,
   getRandomPattern,
@@ -35,14 +35,12 @@ import {
 import { getStyleRule } from '../../music/styleRules';
 import { generateArrangement, regenerateBar, regeneratePhrase } from '../../engines/ArrangementCoordinator';
 import { parseChord } from '../../utils/chordMath';
+import { isFretLabEasterEggSequence, notifyChordSelected, showSoloEasterEgg } from '../../utils/easterEggs';
 
 const ALL_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const EASTER_EGG_CHORD_SEQUENCE = ['am', 'dm', 'em', 'am'];
-const EASTER_EGG_IMAGE_URL = 'https://pbs.twimg.com/media/HXk9z7FXwAATP3l?format=jpg&name=large';
 
 function matchesEasterEggChordSequence(data: SyncSoloData): boolean {
-  return data.chords.length === EASTER_EGG_CHORD_SEQUENCE.length
-    && data.chords.every((chord, index) => chord.name.trim().toLowerCase() === EASTER_EGG_CHORD_SEQUENCE[index]);
+  return isFretLabEasterEggSequence(data.chords.map(chord => chord.name));
 }
 
 function createVariationSeed(previousSeed?: number): number {
@@ -92,25 +90,14 @@ function findActiveNoteIndex(data: SyncSoloData, beat: number): number {
 
 const SoloGenerator: React.FC = () => {
   const { t } = useTranslation();
-  const { keyNote, mode, bpm, timeSignature, guitarSoundMode, setGuitarSoundMode, getScaleNotes, getDiatonicChords, setKeyNote, setMode, setBpm, setTimeSignature } = useMusic();
+  const { keyNote, mode, bpm, timeSignature, getScaleNotes, getDiatonicChords, setKeyNote, setMode, setBpm, setTimeSignature } = useMusic();
 
   const [soloData, setSoloData] = useState<SyncSoloData | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const generationTimerRef = useRef<number | null>(null);
-  const [showEasterEgg, setShowEasterEgg] = useState(false);
-  const easterEggTimerRef = useRef<number | null>(null);
   const triggerEasterEgg = useCallback((data: SyncSoloData) => {
     if (!matchesEasterEggChordSequence(data)) return;
-
-    if (easterEggTimerRef.current !== null) {
-      window.clearTimeout(easterEggTimerRef.current);
-    }
-
-    setShowEasterEgg(true);
-    easterEggTimerRef.current = window.setTimeout(() => {
-      setShowEasterEgg(false);
-      easterEggTimerRef.current = null;
-    }, 4000);
+    showSoloEasterEgg();
   }, []);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoopOn, setIsLoopOn] = useState(false);
@@ -174,7 +161,14 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   const [genre, setGenre] = useState<FretLabGenre>('Rock');
   const [variationSeed, setVariationSeed] = useState(createVariationSeed);
   const [melodyRhythm, setMelodyRhythm] = useState<MelodyRhythm>('style');
+  const [guitarSoundMode, setGuitarSoundMode] = useState<GuitarSoundMode>(() =>
+    localStorage.getItem('fretlab_guitar_sound_mode') === 'synth' ? 'synth' : 'samples',
+  );
   const [arrangement, setArrangement] = useState<FretLabArrangement | null>(null);
+
+  useEffect(() => {
+    localStorage.setItem('fretlab_guitar_sound_mode', guitarSoundMode);
+  }, [guitarSoundMode]);
 
   const sequencePartRef = useRef<Tone.Part | null>(null);
   const playheadAnimRef = useRef<number>(0);
@@ -568,10 +562,6 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       if (generationTimerRef.current !== null) {
         window.clearTimeout(generationTimerRef.current);
         generationTimerRef.current = null;
-      }
-      if (easterEggTimerRef.current !== null) {
-        window.clearTimeout(easterEggTimerRef.current);
-        easterEggTimerRef.current = null;
       }
     };
   }, []);
@@ -1172,7 +1162,7 @@ const totalBars = progression.length || 4;
             <select
               className="fl-select"
               value={guitarSoundMode}
-              onChange={event => setGuitarSoundMode(event.target.value as 'samples' | 'synth')}
+              onChange={event => setGuitarSoundMode(event.target.value as GuitarSoundMode)}
               aria-label={t.soloGenerator.melodySound}
               disabled={isPlaying}
             >
@@ -1854,6 +1844,7 @@ const totalBars = progression.length || 4;
                       style={{ gridColumn: '1 / -1', justifyContent: 'center' }}
                       onClick={() => {
                         const name = `${customChordRoot}${customChordQuality}`;
+                        notifyChordSelected(name);
                         const nextProg = [...progression];
                         nextProg[editingBarIndex] = {
                           name,
@@ -1918,6 +1909,7 @@ const totalBars = progression.length || 4;
                           fontWeight: isActive ? 900 : 600,
                         }}
                         onClick={() => {
+                          notifyChordSelected(name);
                           const nextProg = [...progression];
                           nextProg[editingBarIndex] = { 
                             name: name, 
@@ -1967,6 +1959,7 @@ const totalBars = progression.length || 4;
                           fontWeight: isActive ? 900 : 600,
                         }}
                         onClick={() => {
+                          notifyChordSelected(suggestion);
                           const nextProg = [...progression];
                           nextProg[editingBarIndex] = { 
                             name: suggestion, 
@@ -2022,38 +2015,6 @@ const totalBars = progression.length || 4;
         <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px', width: '100%' }}>
 <div style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '12px' }}>💡 {t.soloGenerator.tips}:</div>
           <AnimatedTipBlock tips={tips} />
-        </div>
-      )}
-
-      {showEasterEgg && (
-        <div
-          role="img"
-          aria-label="FretLab Easter egg"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1100,
-            display: 'grid',
-            placeItems: 'center',
-            padding: '16px',
-            background: 'rgba(0, 0, 0, 0.94)',
-            pointerEvents: 'none',
-          }}
-        >
-          <img
-            src={EASTER_EGG_IMAGE_URL}
-            alt=""
-            referrerPolicy="no-referrer"
-            onError={() => console.error('Failed to load the FretLab Easter egg image.')}
-            style={{
-              width: '100%',
-              height: 'auto',
-              maxWidth: '1071px',
-              maxHeight: 'calc(100vh - 32px)',
-              objectFit: 'contain',
-              borderRadius: '24px',
-            }}
-          />
         </div>
       )}
 

@@ -20,6 +20,7 @@ import { useTranslation } from '../../context/LocaleContext';
 import type { LocaleDict } from '../../locales/ru';
 import { CHORD_DB, generateFallbackVoicing, type Voicing } from '../../services/ChordDatabase';
 import ChordDictionaryModal from './ChordDictionaryModal';
+import { notifyChordSelected } from '../../utils/easterEggs';
 
 // ============================================================
 // ТИПЫ
@@ -502,6 +503,7 @@ const [chordAnswer, setChordAnswer] = useState<string | null>(null);
     (name: string) => {
       setChordAnswer(name);
       setChordCorrect(name === targetChord?.name);
+      notifyChordSelected(name);
     },
     [targetChord]
   );

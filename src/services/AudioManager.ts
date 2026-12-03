@@ -3,8 +3,10 @@
 import * as Tone from 'tone';
 import { playPluckedGuitarChord } from '../utils/pluckedGuitarChord';
 import { parseChord } from '../utils/chordMath';
-import type { GuitarSoundMode, GuitarTechnique } from '../types/song';
+import type { GuitarTechnique } from '../types/song';
 import { getGuitarPitchMotion } from '../music/guitarPitchMotion';
+
+export type GuitarSoundMode = 'samples' | 'synth';
 
 class AudioManager {
   private static instance: AudioManager;
@@ -348,29 +350,8 @@ class AudioManager {
   // ============================================
   // 🎸 ВОСПРОИЗВЕДЕНИЕ ГИТАРЫ (ИСПРАВЛЕНО)
   // ============================================
-  public playGuitarNote(
-    noteOrFreq: string | number,
-    duration: Tone.Unit.Time,
-    time?: Tone.Unit.Time,
-    velocity: number = 0.85,
-    soundMode: GuitarSoundMode = 'samples',
-  ) {
+  public playGuitarNote(noteOrFreq: string | number, duration: Tone.Unit.Time, time?: Tone.Unit.Time, velocity: number = 0.85) {
     const t = time || Tone.now();
-
-    if (soundMode === 'synth') {
-      const frequency = typeof noteOrFreq === 'number'
-        ? noteOrFreq
-        : Tone.Frequency(noteOrFreq).toFrequency();
-      this.playWebAudioGuitarNote(
-        frequency,
-        Tone.Time(duration).toSeconds(),
-        t as number,
-        velocity,
-        [],
-        'electro-lead',
-      );
-      return;
-    }
     
     // Если сэмплер загружен
     if (this.guitarSampler && this.guitarSampler.loaded) {

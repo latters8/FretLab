@@ -7,6 +7,7 @@ import { AVAILABLE_TENSIONS, validateTensions, type TensionId } from '../../engi
 import { generateVoicings } from '../../engines/VoicingGenerator';
 import { orderVoicingsByVoiceLeading } from '../../engines/VoiceLeadingEngine';
 import { assignFingering, type BarreAssignment, type FingeringAssignment } from '../../engines/FingeringEngine';
+import { notifyChordSelected } from '../../utils/easterEggs';
 
 const ROOTS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -150,6 +151,7 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
         
         setSelectedRoot(root);
         setSelectedSuffix(suffix);
+        notifyChordSelected(`${root}${suffix}`);
         
         // Ищем категорию, в которой лежит этот суффикс, чтобы открыть нужную вкладку
         for (const [catName, chords] of Object.entries(CHORD_CATEGORIES)) {
@@ -265,7 +267,10 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
               {ROOTS.map(root => (
                 <button
                   key={root}
-                  onClick={() => setSelectedRoot(root)}
+                  onClick={() => {
+                    setSelectedRoot(root);
+                    notifyChordSelected(`${root}${selectedSuffix}`);
+                  }}
                   style={{ background: selectedRoot === root ? 'var(--accent)' : 'var(--bg-secondary)', color: selectedRoot === root ? 'var(--text-on-accent)' : 'var(--text-primary)', border: '1px solid var(--border-color)', padding: '8px 0', minHeight: '44px', borderRadius: '8px', fontWeight: 800, fontSize: '14px', cursor: 'pointer', transition: '0.15s' }}
                 >
                   {root}
@@ -422,7 +427,9 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
                   key={cat}
                   onClick={() => {
                     setActiveCategory(cat as any);
-                    setSelectedSuffix(CHORD_CATEGORIES[cat as keyof typeof CHORD_CATEGORIES][0].suffix);
+                    const suffix = CHORD_CATEGORIES[cat as keyof typeof CHORD_CATEGORIES][0].suffix;
+                    setSelectedSuffix(suffix);
+                    notifyChordSelected(`${selectedRoot}${suffix}`);
                   }}
                   style={{ background: activeCategory === cat ? 'var(--bg-hover)' : 'transparent', color: activeCategory === cat ? 'var(--accent)' : 'var(--text-secondary)', border: `1px solid ${isMobile ? 'var(--border-color)' : 'transparent'}`, padding: '10px 14px', minHeight: '44px', borderRadius: '8px', fontWeight: 700, fontSize: '14px', textAlign: 'left', cursor: 'pointer', transition: '0.15s', whiteSpace: 'nowrap', flexShrink: 0 }}
                 >
@@ -442,7 +449,10 @@ const ChordDictionary: React.FC<Props> = ({ targetChord }) => {
             {CHORD_CATEGORIES[activeCategory].map(item => (
               <button
                 key={item.suffix}
-                onClick={() => setSelectedSuffix(item.suffix)}
+                onClick={() => {
+                  setSelectedSuffix(item.suffix);
+                  notifyChordSelected(`${selectedRoot}${item.suffix}`);
+                }}
                 style={{ background: selectedSuffix === item.suffix ? 'var(--bg-primary)' : 'transparent', color: selectedSuffix === item.suffix ? 'var(--accent)' : 'var(--text-primary)', border: `1px solid ${selectedSuffix === item.suffix ? 'var(--border-color)' : (isMobile ? 'var(--border-color)' : 'transparent')}`, padding: '12px 16px', minHeight: '48px', borderRadius: '8px', fontWeight: 700, fontSize: '14px', textAlign: 'left', cursor: 'pointer', transition: '0.15s', display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? '2px' : '0', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', whiteSpace: isMobile ? 'nowrap' : 'normal', flexShrink: 0 }}
                 onMouseEnter={e => { if(selectedSuffix !== item.suffix) e.currentTarget.style.background = 'var(--bg-secondary)'; }}
                 onMouseLeave={e => { if(selectedSuffix !== item.suffix) e.currentTarget.style.background = 'transparent'; }}

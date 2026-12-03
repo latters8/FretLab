@@ -14,6 +14,7 @@ import {
   type PracticePlan
 } from '../data/practice_module';
 import ChordDictionaryModal from './tools/ChordDictionaryModal';
+import { notifyChordSelected } from '../utils/easterEggs';
 
 const PracticeDashboard: React.FC = () => {
   const { getScaleNotes, bpm } = useMusic(); // 🔥 Убраны keyNote, mode, timeSignature
@@ -230,6 +231,7 @@ const PracticeDashboard: React.FC = () => {
                 setSelectedChord(chord);
                 setShowChordModal(true);
                 playChordAudio(chord);
+                notifyChordSelected(chord);
               }}
               style={{
                 background: 'var(--bg-secondary)',

@@ -81,9 +81,6 @@ nav: {
     arpeggios: 'Arpeggios',
     darkFrets: 'Dark Frets',
     lightFrets: 'Light Frets',
-    sound: 'Melody sound',
-    analogSamples: 'Analog — samples',
-    electroLead: 'Synth — Electro Lead',
   },
   tablature: {
     title: 'AI Phrase Builder',
