@@ -92,7 +92,7 @@ function findActiveNoteIndex(data: SyncSoloData, beat: number): number {
 
 const SoloGenerator: React.FC = () => {
   const { t } = useTranslation();
-  const { keyNote, mode, bpm, timeSignature, getScaleNotes, getDiatonicChords, setKeyNote, setMode, setBpm, setTimeSignature } = useMusic();
+  const { keyNote, mode, bpm, timeSignature, guitarSoundMode, setGuitarSoundMode, getScaleNotes, getDiatonicChords, setKeyNote, setMode, setBpm, setTimeSignature } = useMusic();
 
   const [soloData, setSoloData] = useState<SyncSoloData | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -896,6 +896,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
           duration,
           velocity,
           techniques: note.techniques ?? [],
+          soundMode: guitarSoundMode,
           barIndex: Math.floor(note.beatStart / beatsPerBar)
         });
 
@@ -972,6 +973,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
           time + 0.05,
           value.velocity,
           value.techniques,
+          value.soundMode,
         );
       } else if (value.type === 'drum') {
         audioManager.playDrumHit(value.drum, time, value.velocity);
@@ -1163,6 +1165,19 @@ const totalBars = progression.length || 4;
               {['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues', 'Blues Rock', 'Funk', 'Classical'].map(name =>
                 <option key={name} value={name}>{name}</option>
               )}
+            </select>
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>
+            {t.soloGenerator.melodySound}
+            <select
+              className="fl-select"
+              value={guitarSoundMode}
+              onChange={event => setGuitarSoundMode(event.target.value as 'samples' | 'synth')}
+              aria-label={t.soloGenerator.melodySound}
+              disabled={isPlaying}
+            >
+              <option value="samples">{t.soloGenerator.liveGuitarSamples}</option>
+              <option value="synth">{t.soloGenerator.electroLeadSynth}</option>
             </select>
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>

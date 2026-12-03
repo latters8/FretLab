@@ -57,6 +57,8 @@ export type GuitarTechnique =
   | { type: 'palm-mute' }
   | { type: 'legato' };
 
+export type GuitarSoundMode = 'samples' | 'synth';
+
 export interface MelodyBeatEvent extends MusicBeatEvent {
   track: 'melody';
   pitch: string;

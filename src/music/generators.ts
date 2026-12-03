@@ -25,7 +25,7 @@ export const DEFAULT_TECHNIQUE_CONFIG: Required<TechniqueGenerationConfig> = {
   enableTechniques: true,
   minimumTechniqueRatio: 0.2,
   techniqueProbabilities: {
-    bend: 0.16,
+    bend: 0.32,
     vibrato: 0.32,
     'hammer-on': 0.42,
     'pull-off': 0.42,
@@ -506,6 +506,23 @@ function applyMelodyTechniques(
     }
 
     previous = event;
+  }
+
+  if (style.bendUsage === 'frequent' && !soundingNotes.some(event =>
+    event.techniques?.some(technique => technique.type === 'bend'),
+  )) {
+    const bendCandidates = soundingNotes.filter(event =>
+      event.fret !== null &&
+      event.fret >= 5 &&
+      event.fret <= 14 &&
+      arrangement.chords.some(chord =>
+        chord.beatStart <= event.beatStart &&
+        chord.beatStart + chord.durationBeats > event.beatStart &&
+        chord.notes.some(note => normalizePitch(note) === event.pitch),
+      ),
+    );
+    const target = bendCandidates[Math.floor(random() * bendCandidates.length)];
+    if (target) addTechnique(target, { type: 'bend', amount: 2, direction: 'up' });
   }
 
   if (arrangement.genre === 'Classical' && !soundingNotes.some(event =>

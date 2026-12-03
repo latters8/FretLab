@@ -405,6 +405,14 @@ describe('Harmony and style generators', () => {
     expect(phraseEnds.every(note => note.articulation === 'vibrato')).toBe(true);
   });
 
+  it('generates audible bends in Blues solos', () => {
+    const value = { ...arrangement(), genre: 'Blues' as const, bars: 4, seed: 77 };
+    const melody = generateMelodyEvents(value, ['E', 'F#', 'G', 'A', 'B', 'C', 'D'], 'style');
+    expect(melody.some(note =>
+      note.techniques?.some(technique => technique.type === 'bend'),
+    )).toBe(true);
+  });
+
   it('gives triplet rhythm more subdivision than even eighths', () => {
     const value = arrangement();
     const scale = ['E', 'F#', 'G', 'A', 'B', 'C', 'D'];

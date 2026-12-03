@@ -3,7 +3,8 @@
 import * as Tone from 'tone';
 import { playPluckedGuitarChord } from '../utils/pluckedGuitarChord';
 import { parseChord } from '../utils/chordMath';
-import type { GuitarTechnique } from '../types/song';
+import type { GuitarSoundMode, GuitarTechnique } from '../types/song';
+import { getGuitarPitchMotion } from '../music/guitarPitchMotion';
 
 class AudioManager {
   private static instance: AudioManager;
@@ -347,8 +348,29 @@ class AudioManager {
   // ============================================
   // 🎸 ВОСПРОИЗВЕДЕНИЕ ГИТАРЫ (ИСПРАВЛЕНО)
   // ============================================
-  public playGuitarNote(noteOrFreq: string | number, duration: Tone.Unit.Time, time?: Tone.Unit.Time, velocity: number = 0.85) {
+  public playGuitarNote(
+    noteOrFreq: string | number,
+    duration: Tone.Unit.Time,
+    time?: Tone.Unit.Time,
+    velocity: number = 0.85,
+    soundMode: GuitarSoundMode = 'samples',
+  ) {
     const t = time || Tone.now();
+
+    if (soundMode === 'synth') {
+      const frequency = typeof noteOrFreq === 'number'
+        ? noteOrFreq
+        : Tone.Frequency(noteOrFreq).toFrequency();
+      this.playWebAudioGuitarNote(
+        frequency,
+        Tone.Time(duration).toSeconds(),
+        t as number,
+        velocity,
+        [],
+        'electro-lead',
+      );
+      return;
+    }
     
     // Если сэмплер загружен
     if (this.guitarSampler && this.guitarSampler.loaded) {
@@ -372,7 +394,13 @@ class AudioManager {
     time: number,
     velocity: number,
     techniques: GuitarTechnique[],
+    soundMode: GuitarSoundMode = 'samples',
   ): void {
+    if (soundMode === 'synth') {
+      this.playWebAudioGuitarNote(freq, duration, time, velocity, techniques, 'electro-lead');
+      return;
+    }
+
     if (techniques.length === 0) {
       this.playGuitarNote(freq, duration, time, velocity);
       return;
@@ -396,18 +424,18 @@ class AudioManager {
           : freq * Math.pow(2, harmonic.semitoneOffset / 12);
       const sampleDuration = isPalmMuted ? Math.max(0.04, duration * 0.55) : duration;
 
+      const pitchMotion = techniques.filter(technique =>
+        technique.type === 'bend' || technique.type === 'slide' || technique.type === 'vibrato',
+      );
       this.guitarSampler.triggerAttackRelease(
         Tone.Frequency(sampleFrequency).toNote(),
         sampleDuration,
         time,
-        velocity * (isLegato ? 0.85 : 1),
+        velocity * (isLegato ? 0.85 : pitchMotion.length > 0 ? 0.55 : 1),
       );
 
-      const pitchMotion = techniques.filter(technique =>
-        technique.type === 'bend' || technique.type === 'slide' || technique.type === 'vibrato',
-      );
       if (pitchMotion.length > 0) {
-        this.playWebAudioGuitarNote(sampleFrequency, duration, time, velocity * 0.18, pitchMotion);
+        this.playWebAudioGuitarNote(sampleFrequency, duration, time, velocity * 0.65, pitchMotion);
       }
       return;
     }
@@ -446,18 +474,13 @@ class AudioManager {
     startTime?: number,
     velocity: number = 0.85,
     techniques: GuitarTechnique[] = [],
+    voice: 'guitar' | 'electro-lead' = 'guitar',
   ): void {
     const ctx = this.getAudioContext();
     // ✅ FIX: Используем Tone.now() вместо ctx.currentTime (рассинхрон!)
     const time = startTime ?? Tone.now() + 0.05;
 
     try {
-      const slide = techniques.find((item): item is Extract<GuitarTechnique, { type: 'slide' }> =>
-        item.type === 'slide',
-      );
-      const bend = techniques.find((item): item is Extract<GuitarTechnique, { type: 'bend' }> =>
-        item.type === 'bend',
-      );
       const vibrato = techniques.find((item): item is Extract<GuitarTechnique, { type: 'vibrato' }> =>
         item.type === 'vibrato',
       );
@@ -474,14 +497,8 @@ class AudioManager {
       const harmonicFrequency = harmonic?.semitoneOffset === undefined
         ? freq
         : freq * Math.pow(2, harmonic.semitoneOffset / 12);
-      const targetFrequency = slide
-        ? 440 * Math.pow(2, (slide.toMidi - 69) / 12)
-        : harmonicFrequency;
-      const startFrequency = slide
-        ? 440 * Math.pow(2, (slide.fromMidi - 69) / 12)
-        : bend
-          ? harmonicFrequency * Math.pow(2, (bend.direction === 'up' ? -bend.amount : bend.amount) / 12)
-          : harmonicFrequency;
+      const pitchMotion = getGuitarPitchMotion(harmonicFrequency, techniques);
+      const { startFrequency, targetFrequency } = pitchMotion;
       const outputFilter = isPalmMuted ? ctx.createBiquadFilter() : null;
 
       if (outputFilter) {
@@ -492,21 +509,29 @@ class AudioManager {
         this.filters.push(outputFilter);
       }
 
-      const oscillatorSpecs = [
-        { frequencyMultiplier: 1, level: isHarmonic ? 0.28 : 0.95 },
-        { frequencyMultiplier: 2, level: isHarmonic ? 0.45 : 0.3 },
-        { frequencyMultiplier: isHarmonic ? 3 : 1.25, level: 0.2 },
-      ];
+      const isElectroLead = voice === 'electro-lead';
+      const oscillatorSpecs: { frequencyMultiplier: number; level: number; detuneCents: number }[] = isElectroLead
+        ? [
+            { frequencyMultiplier: 1, level: 0.72, detuneCents: -8 },
+            { frequencyMultiplier: 1, level: 0.72, detuneCents: 8 },
+            { frequencyMultiplier: 2, level: 0.16, detuneCents: 0 },
+          ]
+        : [
+            { frequencyMultiplier: 1, level: isHarmonic ? 0.28 : 0.95, detuneCents: 0 },
+            { frequencyMultiplier: 2, level: isHarmonic ? 0.45 : 0.3, detuneCents: 0 },
+            { frequencyMultiplier: isHarmonic ? 3 : 1.25, level: 0.2, detuneCents: 0 },
+          ];
 
       oscillatorSpecs.forEach((spec, index) => {
         const oscillator = ctx.createOscillator();
         const gain = ctx.createGain();
-        const noteEnd = time + audibleDuration * (index === 0 ? 1 : index === 1 ? 0.8 : 0.6);
+        const noteEnd = time + audibleDuration * (isElectroLead ? 1 : index === 0 ? 1 : index === 1 ? 0.8 : 0.6);
         const attackDuration = Math.min(isLegato ? 0.003 : 0.01, audibleDuration * 0.2);
         const baseFrequency = startFrequency * spec.frequencyMultiplier;
         const endFrequency = targetFrequency * spec.frequencyMultiplier;
 
-        oscillator.type = isHarmonic ? 'sine' : index === 0 ? 'triangle' : index === 1 ? 'sawtooth' : 'sine';
+        oscillator.type = isHarmonic ? 'sine' : isElectroLead ? 'sawtooth' : index === 0 ? 'triangle' : index === 1 ? 'sawtooth' : 'sine';
+        oscillator.detune.setValueAtTime(spec.detuneCents, time);
         oscillator.frequency.setValueAtTime(baseFrequency, time);
         if (Math.abs(baseFrequency - endFrequency) > 0.01) {
           oscillator.frequency.linearRampToValueAtTime(endFrequency, time + transitionDuration);
@@ -527,7 +552,13 @@ class AudioManager {
         }
 
         gain.gain.setValueAtTime(0, time);
-        gain.gain.linearRampToValueAtTime(velocity * spec.level * (isLegato ? 0.85 : 1), time + attackDuration);
+        const peakGain = velocity * spec.level * (isLegato ? 0.85 : 1);
+        gain.gain.linearRampToValueAtTime(peakGain, time + attackDuration);
+        const releaseDuration = Math.min(0.12, audibleDuration * 0.25);
+        const releaseStart = noteEnd - releaseDuration;
+        if (isElectroLead && releaseStart > time + attackDuration) {
+          gain.gain.setValueAtTime(peakGain, releaseStart);
+        }
         gain.gain.exponentialRampToValueAtTime(0.001, noteEnd);
         oscillator.connect(gain);
         if (outputFilter) {

@@ -20,7 +20,7 @@ interface TablatureProps {
 
 const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
   const { t } = useTranslation();
-  const { mode, keyNote, getScaleNotes, bpm, timeSignature } = useMusic();
+  const { mode, keyNote, getScaleNotes, bpm, timeSignature, guitarSoundMode } = useMusic();
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [currentLick, setCurrentLick] = useState<Lick | null>(null);
@@ -154,6 +154,7 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
             freq,
             duration: actualDurationSec,
             velocity,
+            soundMode: guitarSoundMode,
             index
           });
         }
@@ -167,7 +168,8 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
             value.freq,
             value.duration,
             time + 0.02,
-            value.velocity
+            value.velocity,
+            value.soundMode,
           );
         }
       }, events).start(0);

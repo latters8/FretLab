@@ -2,6 +2,7 @@
 
 import { createContext, useState, useContext, useRef, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
+import type { GuitarSoundMode } from '../types/song';
 
 // ============================================
 // 🎵 ТИПЫ
@@ -87,8 +88,10 @@ interface MusicTheoryContextType {
   mode: Mode;
   timeSignature: TimeSignature;
   currentTrack: TrackInfo;
+  guitarSoundMode: GuitarSoundMode;
   setKeyNote: (key: string) => void;
   setMode: (mode: Mode) => void;
+  setGuitarSoundMode: (soundMode: GuitarSoundMode) => void;
   setTimeSignature: (sig: TimeSignature) => void;
   setCurrentTrack: (track: TrackInfo) => void;
   getScaleNotes: () => string[];
@@ -100,6 +103,9 @@ const MusicTheoryContext = createContext<MusicTheoryContextType | undefined>(und
 export const MusicTheoryProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [keyNote, setKeyNote] = useState<string>('E');
   const [mode, setMode] = useState<Mode>('minor');
+  const [guitarSoundMode, setGuitarSoundMode] = useState<GuitarSoundMode>(() =>
+    localStorage.getItem('fretlab_guitar_sound_mode') === 'synth' ? 'synth' : 'samples',
+  );
   const [timeSignature, setTimeSignature] = useState<TimeSignature>({ beats: 4, noteValue: 4 });
   const [currentTrack, setCurrentTrack] = useState<TrackInfo>({
     platform: 'youtube',
@@ -113,6 +119,10 @@ export const MusicTheoryProvider: React.FC<{ children: ReactNode }> = ({ childre
     const modeIntervals = INTERVALS[mode] || INTERVALS.major;
     return modeIntervals.map(interval => ALL_NOTES[(rootIndex + interval) % 12]);
   }, [keyNote, mode]);
+
+  useEffect(() => {
+    localStorage.setItem('fretlab_guitar_sound_mode', guitarSoundMode);
+  }, [guitarSoundMode]);
 
   const getDiatonicChords = useCallback((): DiatonicChord[] => {
     const scale = getScaleNotes();
@@ -244,8 +254,8 @@ export const MusicTheoryProvider: React.FC<{ children: ReactNode }> = ({ childre
 
   return (
     <MusicTheoryContext.Provider value={{
-      keyNote, mode, timeSignature, currentTrack,
-      setKeyNote, setMode, setTimeSignature, setCurrentTrack,
+      keyNote, mode, timeSignature, currentTrack, guitarSoundMode,
+      setKeyNote, setMode, setGuitarSoundMode, setTimeSignature, setCurrentTrack,
       getScaleNotes, getDiatonicChords
     }}>
       {children}
