@@ -1990,9 +1990,7 @@ const totalBars = progression.length || 4;
             </>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '320px', color: 'var(--text-muted)', fontWeight: 800, fontSize: '13px' }}>
-              {isGenerating ? (
-                <span role="status" aria-live="polite">⏳ {t.soloGenerator.generating}</span>
-              ) : `🎸 ${t.soloGenerator.emptyGrid}`}
+              {isGenerating ? null : `🎸 ${t.soloGenerator.emptyGrid}`}
             </div>
           )}
         </div>

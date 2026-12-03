@@ -131,7 +131,6 @@ nav: {
     chooseChord: '🎸 Choose chord',
     suggested: '✨ Suggested',
     close: '✕ Close',
-    generating: '⏳ COMPUTING PROGRESSION AND GENERATING PHRASES...',
     emptyGrid: '🎸 GRID IS EMPTY. PRESS GENERATE TO CREATE A 4-BAR SOLO',
     tips: '💡 Solo tips:',
     rendering: 'RENDERING',
