@@ -8,11 +8,11 @@ describe('easter egg triggers', () => {
     expect(isFretLabEasterEggSequence(['Am', 'Dm', 'Gm', 'Am'])).toBe(false);
   });
 
-  it('recognizes Gsus and Gsus4 without matching other suspended chords', () => {
+  it('recognizes Gsus, Gsus2, and Gsus4 without matching other suspended chords', () => {
     expect(isGsusChordName('Gsus')).toBe(true);
+    expect(isGsusChordName('Gsus2')).toBe(true);
     expect(isGsusChordName('Gsus4')).toBe(true);
     expect(isGsusChordName(' Gsus4 ')).toBe(true);
-    expect(isGsusChordName('Gsus2')).toBe(false);
     expect(isGsusChordName('Csus4')).toBe(false);
   });
 });

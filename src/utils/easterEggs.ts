@@ -23,7 +23,7 @@ export function isFretLabEasterEggSequence(chords: string[]): boolean {
 }
 
 export function isGsusChordName(chordName: string): boolean {
-  return /^gsus(?:4)?$/i.test(chordName.replace(/\s+/g, ''));
+  return /^gsus(?:2|4)?$/i.test(chordName.replace(/\s+/g, ''));
 }
 
 export function notifyChordSelected(chordName: string): void {
