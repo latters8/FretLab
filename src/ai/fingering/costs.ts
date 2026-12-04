@@ -31,6 +31,8 @@ export interface FingeringWeights {
   initialPosition: number;
   /** Штраф за переход на соседнюю октаву. */
   octaveShift: number;
+  /** Штраф за позицию выше «комфортного» лада. */
+  highFret: number;
 }
 
 export const FINGERING_WEIGHTS: FingeringWeights = {
@@ -42,6 +44,7 @@ export const FINGERING_WEIGHTS: FingeringWeights = {
   sameString: 0.1,
   initialPosition: 1.0,
   octaveShift: 1.2,
+  highFret: 0.6,
 };
 
 /** Лад, вокруг которого рука чувствует себя «дома» — база для стартовой стоимости. */
@@ -157,6 +160,23 @@ export function octaveShiftCost(
 }
 
 /**
+ * Штраф за высокую позицию.
+ *
+ * Играть на 15–20 ладах можно, но это верхняя позиция: её берут
+ * осознанно, а не «чтобы дотянуться до ноты». Без этого штрафа солвер
+ * охотно уводит руку вверх по грифу — нота звучит той же высоты,
+ * а табулатура выглядит нелепо.
+ */
+export function highFretCost(
+  position: FretboardPosition,
+  options: FingeringOptions = DEFAULT_FINGERING_OPTIONS,
+): number {
+  const resolved = resolveFingeringOptions(options);
+  if (position.fret <= resolved.comfortFret) return 0;
+  return FINGERING_WEIGHTS.highFret * (position.fret - resolved.comfortFret);
+}
+
+/**
  * Стартовая стоимость первой ноты пути.
  *
  * Открытая струна и «родные» позиции получают бонус, лата в середине
@@ -173,7 +193,9 @@ export function initialPositionCost(
     ? FINGERING_WEIGHTS.preferredPosition
     : 0;
   const anchorPull = Math.abs(position.fret - ANCHOR_FRET) * 0.02;
-  return FINGERING_WEIGHTS.initialPosition * (openBonus + preferredBonus + anchorPull);
+  const highFret = highFretCost(position, options);
+  return FINGERING_WEIGHTS.initialPosition * (openBonus + preferredBonus + anchorPull)
+    + highFret;
 }
 
 /** Полная стоимость перехода между двумя позициями. */
@@ -191,6 +213,7 @@ export function transitionCost(
     + preferredPositionBonus(a, b, options)
     + sameStringPenalty(a, b, context)
     + octaveShiftCost(a, b)
+    + highFretCost(b, options)
   );
 }
 

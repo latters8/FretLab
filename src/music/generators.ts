@@ -8,11 +8,11 @@ import type {
 } from '../types/song';
 import { getStyleRule, type StyleRule } from './styleRules';
 import {
-  DEFAULT_FINGERING_OPTIONS,
   ENABLE_FINGERING_SOLVER,
   applyFingeringToNotes,
   detectLegatoFromPositions,
 } from '../ai/fingering';
+import { MELODY_FINGERING_OPTIONS } from '../config/fingering';
 import { MODE_INTERVALS, type Mode } from './tonic';
 
 export type MelodyRhythm = 'style' | 'eighths' | 'syncopated' | 'triplets' | 'dotted' | 'long';
@@ -173,13 +173,13 @@ const ENHARMONIC_MAP: Record<string, string> = {
 const GUITAR_OPEN_MIDI = [64, 59, 55, 50, 45, 40];
 
 /**
- * Границы грифа для аранжировочной мелодии.
+ * Лад, выше которого позиция считается неудобной.
  *
- * Совпадают с диапазоном, который раньше использовал `chooseGuitarPosition`
- * (лады 0–18), чтобы солвер не выводил мелодию за пределы привычного
- * диапазона аранжировки.
+ * Совпадает с `comfortFret` в настройках солвера: в пределах 2–12 ладов
+ * рука работает свободно, выше — это осознанно выбранная верхняя позиция.
  */
-const MELODY_FINGERING_OPTIONS = { ...DEFAULT_FINGERING_OPTIONS, maxFret: 18 };
+const COMFORT_FRET = 12;
+
 const NATURAL_HARMONIC_SEMITONES: Record<number, number> = {
   3: 31,
   4: 28,
@@ -354,14 +354,29 @@ export interface GuitarPosition {
 }
 
 /**
+ * Штраф за неудобную высоту позиции.
+ *
+ * В пределах 2–12 ладов рука работает свободно, выше — это уже верхняя
+ * позиция, до которой дотягиваются осознанно. Без этого штрафа «удержание
+ * позиции» уводило руку всё выше по грифу: высота ноты та же, а табулатура
+ * выглядит так, будто играют на 15-м ладу.
+ */
+function comfortCost(fret: number): number {
+  if (fret <= 2) return (2 - fret) * 0.35;
+  if (fret <= COMFORT_FRET) return 0;
+  return (fret - COMFORT_FRET) * 0.6;
+}
+
+/**
  * Выбор аппликатуры для очередной ноты.
  *
  * Живой игрок не «ищет» позицию заново на каждой ноте: он держит руку на
  * позиции и по возможности берёт следующую ноту на **той же струне** —
  * так линия остаётся связной и появляются легато (хаммер-он / пул-офф).
  * Поэтому варианты на прежней струне получают бонус, тем больший, чем
- * меньше шаг по ладам; если же руку пришлось сдвинуть (шаг больше
- * семи ладов или совсем другой регистр) — берём ближайшую по высоте.
+ * меньше шаг по ладам. Но бонус не бесконечен: если позиция ушла слишком
+ * высоко, рука переезжает на другую струну — так она играет, а не ползёт
+ * вверх по грифу.
  */
 function chooseGuitarPosition(note: string, previous: GuitarPosition | null): GuitarPosition {
   const targetClass = pitchClass(note);
@@ -386,7 +401,7 @@ function chooseGuitarPosition(note: string, previous: GuitarPosition | null): Gu
         string,
         fret,
         midi,
-        baseCost: motionCost + leapCost + positionCost + openStringCost,
+        baseCost: motionCost + leapCost + positionCost + openStringCost + comfortCost(fret),
         step,
       });
     }
@@ -421,11 +436,11 @@ function chooseGuitarPosition(note: string, previous: GuitarPosition | null): Gu
         const step = Math.abs(candidate.step);
         // Шаг 1–4 лада: та же струна, связная фраза — самая естественная
         // аппликатура. 5–7 ладов — рука ещё дотягивается, но уже не точно.
-        if (step >= 1 && step <= 4) cost -= 1.6;
-        else if (step >= 1 && step <= 7) cost -= 0.7;
+        if (step >= 1 && step <= 4) cost -= 1.2;
+        else if (step >= 1 && step <= 7) cost -= 0.5;
       } else if (holdsPosition) {
         // Ушли на другую струну, хотя могли остаться — рвём фразу.
-        cost += 0.9;
+        cost += 0.7;
       } else if (staysClose) {
         cost += 0.3;
       }

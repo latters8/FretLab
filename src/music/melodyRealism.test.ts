@@ -258,4 +258,30 @@ describe('человечная гитарная мелодия', () => {
       });
     });
   });
+
+  it('не уводит руку на верхние лады: игра идёт в комфортной позиции', () => {
+    const genres: FretLabGenre[] = ['Rock', 'Blues', 'Funk', 'Metal', 'Classical'];
+    const modes: Mode[] = ['major', 'minor', 'pentatonic', 'blues', 'dorian'];
+
+    genres.forEach(genre => {
+      modes.forEach(mode => {
+        const frets: number[] = [];
+
+        for (let seed = 1; seed <= 4; seed++) {
+          const value = arrangement({ genre, mode, seed, bars: 16 });
+          sounding(generateMelodyEvents(value, scaleOf(value.key, mode)))
+            .forEach(event => frets.push(event.fret ?? 0));
+        }
+
+        const average = frets.reduce((sum, fret) => sum + fret, 0) / frets.length;
+        const highShare = frets.filter(fret => fret > 12).length / frets.length;
+
+        // Игрок сидит в комфортной позиции (2–12 ладов): средний лад
+        // заметно ниже, а верхние лады — редкость, а не норма.
+        expect(average).toBeLessThan(10);
+        expect(highShare).toBeLessThan(0.2);
+        expect(Math.max(...frets)).toBeLessThanOrEqual(18);
+      });
+    });
+  });
 });

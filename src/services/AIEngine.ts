@@ -1,11 +1,11 @@
 // src/services/AIEngine.ts
 import type { GuitarTechnique } from '../types/song';
 import {
-  DEFAULT_FINGERING_OPTIONS,
   ENABLE_FINGERING_SOLVER,
   applyFingeringToNotes,
   detectLegatoFromTechniques,
 } from '../ai/fingering';
+import { MELODY_FINGERING_OPTIONS } from '../config/fingering';
 import { MODE_INTERVALS, type Mode } from '../music/tonic';
 
 export type VideoPlatform = 'youtube' | 'rutube' | 'vk';
@@ -267,12 +267,17 @@ export const findFretForNote = (targetNote: string, targetStringIdx: number, min
  * Высота ноты берётся из поля `pitch`, а `string`/`fret` подбираются
  * солвером (Витерби). Если солвер выключен (ENABLE_FINGERING_SOLVER = false)
  * фраза остаётся в прежнем виде — это режим A/B-сравнения.
+ *
+ * Используются мелодические настройки солвера (`MELODY_FINGERING_OPTIONS`):
+ * диапазон до 18-го лада и запрет открытых струн. Иначе повторный проход
+ * (а он идёт по уже аппликатурированной мелодии) уводил бы ноты на
+ * верхние лады и ломал позицию, рассчитанную генератором.
  */
 export const applyFingeringToLickNotes = <T extends LickNote>(notes: T[]): T[] => {
   if (!ENABLE_FINGERING_SOLVER) return notes;
   return applyFingeringToNotes(
     notes,
-    DEFAULT_FINGERING_OPTIONS,
+    MELODY_FINGERING_OPTIONS,
     detectLegatoFromTechniques,
   ).notes;
 };

@@ -25,6 +25,14 @@ export interface FingeringOptions {
   maxPositionJump?: number;
   /** Лады, в которых рука стоит «удобно» (дают бонус). */
   preferredPositions?: number[];
+  /**
+   * Лад, выше которого позиция считается неудобной.
+   *
+   * Игроки чаще всего сидят в нижней половине грифа: в пределах
+   * 2–12 ладов растяжка и смена позиции даются легко. Лады выше — это
+   * уже «верхняя позиция», её берут осознанно, а не по умолчанию.
+   */
+  comfortFret?: number;
   /** Разрешено ли брать открытые струны. */
   allowOpenStrings?: boolean;
   /** Лад капо: сдвигает звучание открытых струн вверх. */
@@ -64,6 +72,7 @@ const DEFAULT_RESOLVED: ResolvedFingeringOptions = {
   maxFretSpan: 4,
   maxPositionJump: 3,
   preferredPositions: [2, 5, 7, 9],
+  comfortFret: 12,
   allowOpenStrings: false,
   capoFret: 0,
   maxFret: 24,
@@ -82,6 +91,19 @@ const DEFAULT_RESOLVED: ResolvedFingeringOptions = {
  * `allowOpenStrings: false` — в мелодии играем только зажатыми нотами.
  */
 export const DEFAULT_FINGERING_OPTIONS: FingeringOptions = { ...DEFAULT_RESOLVED };
+
+/**
+ * Опции солвера для мелодической линии.
+ *
+ * Отличаются от общих настройок диапазоном ладов: мелодия играется
+ * в пределах 18-го лада. Оба прохода (генератор и повторная
+ * переаппликатура в соло-генераторе) используют эти опции, поэтому
+ * результат не «уезжает» на верхние лады на втором проходе.
+ */
+export const MELODY_FINGERING_OPTIONS: FingeringOptions = {
+  ...DEFAULT_FINGERING_OPTIONS,
+  maxFret: 18,
+};
 
 /**
  * Главный переключатель солвера.
