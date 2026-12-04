@@ -450,13 +450,33 @@ const [chordAnswer, setChordAnswer] = useState<string | null>(null);
     }
   };
 
+  /** Есть ли что повторять: аккорд в режиме викторины или набор нот. */
+  const hasTarget = mode === 'chord' ? targetChord !== null : targetNotes.length > 0;
+
   // --- Генерация и воспроизведение ---
+
+  /**
+   * Проигрывает последовательность нот.
+   *
+   * Тайминг от `Tone.now()`, чтобы ноты не звучали одновременно.
+   */
+  const playNoteSequence = useCallback((notes: TargetNote[]) => {
+    const start = Tone.now();
+    let t = 0;
+    for (const n of notes) {
+      const durSec = n.duration === '2n' ? 1.6 : n.duration === '8n' ? 0.4 : n.duration === '8n.' ? 0.6 : 0.8;
+      audioManager.playGuitarNote(noteLabel(n.note, n.octave), durSec, start + t, 0.85);
+      t += durSec + 0.15;
+    }
+    setIsPlaying(true);
+    setTimeout(() => setIsPlaying(false), t * 1000 + 100);
+  }, []);
+
   const handleGenerate = useCallback(async () => {
     await audioManager.init();
     setFeedback(null);
     setChordAnswer(null);
     setChordCorrect(null);
-    const start = Tone.now();
 
     if (mode === 'chord') {
       const chord = generateRandomChord();
@@ -465,7 +485,7 @@ const [chordAnswer, setChordAnswer] = useState<string | null>(null);
       setTargetNotes([]);
       setPhase('listening');
       setIsPlaying(true);
-      playChordThroughAudioManager(chord, start);
+      playChordThroughAudioManager(chord, Tone.now());
       setTimeout(() => setIsPlaying(false), 2000);
       return;
     }
@@ -475,17 +495,30 @@ const [chordAnswer, setChordAnswer] = useState<string | null>(null);
     setTargetNotes(notes);
     setTargetChord(null);
     setPhase('listening');
-    setIsPlaying(true);
+    playNoteSequence(notes);
+  }, [mode, keyNote, getScaleNotes, playNoteSequence]);
 
-// Последовательное воспроизведение (тайминг от Tone.now(), чтобы ноты не звучали одновременно)
-    let t = 0;
-    for (const n of notes) {
-      const durSec = n.duration === '2n' ? 1.6 : n.duration === '8n' ? 0.4 : n.duration === '8n.' ? 0.6 : 0.8;
-      audioManager.playGuitarNote(noteLabel(n.note, n.octave), durSec, start + t, 0.85);
-      t += durSec + 0.15;
+  /**
+   * Повтор: играет ту же самую цель, что и в первый раз.
+   *
+   * Важно — это не «Сгенерировать»: новый случайный вопрос здесь не нужен,
+   * игрок хочет услышать тот же аккорд или ту же фразу ещё раз.
+   */
+  const handlePlayAgain = useCallback(async () => {
+    if (isPlaying || isRecording) return;
+    await audioManager.init();
+
+    if (mode === 'chord') {
+      if (!targetChord) return;
+      setIsPlaying(true);
+      playChordThroughAudioManager(targetChord, Tone.now());
+      setTimeout(() => setIsPlaying(false), 2000);
+      return;
     }
-    setTimeout(() => setIsPlaying(false), t * 1000 + 100);
-  }, [mode, keyNote, getScaleNotes]);
+
+    if (targetNotes.length === 0) return;
+    playNoteSequence(targetNotes);
+  }, [mode, targetChord, targetNotes, isPlaying, isRecording, playNoteSequence]);
 
   const handleRecord = useCallback(() => {
     if (isRecording) {
@@ -628,6 +661,21 @@ return (
           }}
         >
 {isPlaying ? t.common.playing : t.earTrainer.generateListen}
+        </button>
+
+        <button
+          onClick={handlePlayAgain}
+          disabled={!hasTarget || isPlaying || isRecording}
+          style={{
+            ...btnBase,
+            background: 'var(--bg-root)',
+            color: 'var(--accent)',
+            border: '1px solid var(--accent)',
+            opacity: !hasTarget || isPlaying || isRecording ? 0.5 : 1,
+            cursor: !hasTarget || isPlaying || isRecording ? 'not-allowed' : 'pointer',
+          }}
+        >
+          {isPlaying ? t.common.playing : t.earTrainer.playAgain}
         </button>
 
         <button
