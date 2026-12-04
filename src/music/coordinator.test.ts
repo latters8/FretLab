@@ -187,7 +187,7 @@ describe('Harmony and style generators', () => {
     expect(validateArrangement(value)).toEqual([]);
   });
 
-  it('generates deterministic Classical techniques with the configured coverage', () => {
+  it('generates deterministic Classical melody without techniques', () => {
     const value = arrangement();
     value.genre = 'Classical';
     value.bars = 32;
@@ -204,20 +204,15 @@ describe('Harmony and style generators', () => {
     const scale = ['E', 'F#', 'G', 'A', 'B', 'C', 'D'];
     const generated = generateMelodyEvents(value, scale);
     const soundingNotes = generated.filter(note => !note.isRest && note.fret !== null);
-    const notesWithTechniques = soundingNotes.filter(note => (note.techniques?.length ?? 0) > 0);
-    const techniqueTypes = new Set(soundingNotes.flatMap(note =>
-      (note.techniques ?? []).map(technique => technique.type),
-    ));
 
     expect(generateMelodyEvents(value, scale)).toEqual(generated);
-    expect(notesWithTechniques.length / soundingNotes.length).toBeGreaterThanOrEqual(0.2);
-    expect(techniqueTypes.size).toBeGreaterThanOrEqual(3);
+    expect(soundingNotes.length).toBeGreaterThan(0);
     expect(generateDrumEvents(value)).toEqual([]);
 
-    const withoutTechniques = generateMelodyEvents(value, scale, 'style', { enableTechniques: false });
-    expect(withoutTechniques.every(note =>
-      note.techniques?.length === 0 && note.articulation === 'none',
-    )).toBe(true);
+    // Приёмов в мелодии нет: нота — это высота, лад, длительность и
+    // динамика. Нечего помечать в нотации, если нечего играть.
+    expect(generated.some(note => 'techniques' in note)).toBe(false);
+    expect(generated.some(note => 'articulation' in note)).toBe(false);
   });
 
   it('creates musically coherent but meaningfully different seeded arrangements', () => {
@@ -365,7 +360,7 @@ describe('Harmony and style generators', () => {
       }
 
       densities.set(genre, total / value.bars);
-      expect(new Set(melody.map(note => `${note.beatStart}:${note.pitch}:${note.articulation ?? 'none'}`)).size)
+      expect(new Set(melody.map(note => `${note.beatStart}:${note.pitch}`)).size)
         .toBeGreaterThan(10);
     });
 
@@ -411,17 +406,17 @@ describe('Harmony and style generators', () => {
     });
   });
 
-  it('заканчивает фразу честно: легато и гармоника вместо бендов', () => {
+  it('заканчивает фразу честно: в мелодии только ноты, без приёмов', () => {
     const value = { ...arrangement(), genre: 'Blues' as const, bars: 4, seed: 77 };
     const melody = generateMelodyEvents(value, ['E', 'F#', 'G', 'A', 'B', 'C', 'D'], 'style');
-    const types = melody.flatMap(note => (note.techniques ?? []).map(technique => technique.type));
 
     // Бенд, слайд и вибрато семплом гитары не сыграть — их в генерации нет.
-    expect(types).not.toContain('bend');
-    expect(types).not.toContain('slide');
-    expect(types).not.toContain('vibrato');
-    // Зато легато — основа соло: оно есть и встречается регулярно.
-    expect(types.filter(type => type === 'hammer-on' || type === 'pull-off').length).toBeGreaterThan(0);
+    expect(melody.some(note => 'techniques' in note)).toBe(false);
+    expect(melody.some(note => 'articulation' in note)).toBe(false);
+    // Зато каждая нота — это честные высота, лад и длительность.
+    expect(melody.filter(note => !note.isRest).every(note =>
+      typeof note.pitch === 'string' && note.fret !== null && note.durationBeats > 0,
+    )).toBe(true);
   });
 
   it('gives triplet rhythm more subdivision than even eighths', () => {

@@ -28,10 +28,6 @@ export interface ApplicatureTarget {
   isRest?: boolean;
   /** Имя ноты (например, 'C#'). */
   pitch?: string;
-  /** Техника одной строкой (старый формат `LickNote`). */
-  technique?: string;
-  /** Техники списком (новый формат `MelodyBeatEvent`). */
-  techniques?: Array<{ type: string }>;
 }
 
 /** Результат переаппликатурыровки. */
@@ -133,37 +129,12 @@ export function applyFingeringToNotes<T extends ApplicatureTarget>(
 }
 
 /**
- * Легато для нот, у которых техники проставлены заранее
- * (`LickNote.technique` / `LickNote.techniques`).
- *
- * Цепочка легато продолжается: если предыдущая нота была хаммер-оном или
- * пул-оффом, текущая нота тоже играется легато.
- */
-export function detectLegatoFromTechniques<T extends ApplicatureTarget>(
-  note: T,
-  previous: T | undefined,
-): boolean {
-  if (note.technique === 'hammer' || note.technique === 'pull' || note.technique === 'slide') {
-    return true;
-  }
-  if ((note.techniques ?? []).some(technique =>
-    technique.type === 'hammer-on'
-    || technique.type === 'pull-off'
-    || technique.type === 'slide'
-    || technique.type === 'legato')) {
-    return true;
-  }
-  return previous !== undefined
-    && (previous.technique === 'hammer' || previous.technique === 'pull');
-}
-
-/**
- * Легато для нот, у которых техники назначаются позже (`MelodyBeatEvent`).
+ * Легато для нот, у которых аппликатура уже известна.
  *
  * Переход считается легато, если соседние ноты стоят на одной струне
- * с шагом 1–4 лада — именно это правило потом использует генератор техник
- * (хаммер-он / пул-офф). Солверу такой переход нужно удержать на струне,
- * поэтому перенос на другую струну получает штраф.
+ * с шагом 1–4 лада: именно так играется хаммер-он и пул-офф. Солверу
+ * такой переход нужно удержать на струне, поэтому перенос на другую
+ * струну получает штраф.
  */
 export function detectLegatoFromPositions<T extends ApplicatureTarget>(
   note: T,

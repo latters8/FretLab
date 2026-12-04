@@ -51,24 +51,20 @@ export interface ChordBeatEvent extends MusicBeatEvent {
   inversion?: number;
 }
 
-export type GuitarTechnique =
-  | { type: 'bend'; amount: number; direction: 'up' | 'down' }
-  | { type: 'vibrato'; depth: number; rate: number }
-  | { type: 'hammer-on' }
-  | { type: 'pull-off' }
-  | { type: 'slide'; fromMidi: number; toMidi: number }
-  | { type: 'harmonic'; kind: 'natural' | 'artificial'; fret?: number; semitoneOffset?: number }
-  | { type: 'palm-mute' }
-  | { type: 'legato' };
-
+/**
+ * Нота мелодии.
+ *
+ * Приёмов (бенд, слайд, вибрато, хаммер-он) здесь нет намеренно: на
+ * семпле гитары их честно не сыграть, а обозначать то, чего не звучит,
+ * значит врать в нотации. Нота — это нота: высота, лад, длительность
+ * и динамика.
+ */
 export interface MelodyBeatEvent extends MusicBeatEvent {
   track: 'melody';
   pitch: string;
   string: number;
   fret: number | null;
   isRest: boolean;
-  articulation?: 'none' | 'slide' | 'hammer' | 'pull' | 'bend' | 'vibrato' | 'harmonic' | 'palm-mute';
-  techniques?: GuitarTechnique[];
   accent?: boolean;
   duration?: string;
   /** Позиция левой руки (лад) — заполняется фингеринг-солвером. */

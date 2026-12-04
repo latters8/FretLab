@@ -3,7 +3,6 @@ import type {
   DrumBeatEvent,
   FretLabArrangement,
   FretLabGenre,
-  GuitarTechnique,
   MelodyBeatEvent,
 } from '../types/song';
 import { getStyleRule, type StyleRule } from './styleRules';
@@ -22,27 +21,6 @@ export interface GeneratedMelodyEvent extends MelodyBeatEvent {
   accent: boolean;
   duration: string;
 }
-
-export interface TechniqueGenerationConfig {
-  enableTechniques?: boolean;
-  minimumTechniqueRatio?: number;
-  techniqueProbabilities?: Partial<Record<GuitarTechnique['type'], number>>;
-}
-
-export const DEFAULT_TECHNIQUE_CONFIG: Required<TechniqueGenerationConfig> = {
-  enableTechniques: true,
-  minimumTechniqueRatio: 0.2,
-  techniqueProbabilities: {
-    bend: 0.32,
-    vibrato: 0.32,
-    'hammer-on': 0.42,
-    'pull-off': 0.42,
-    slide: 0.4,
-    harmonic: 0.18,
-    'palm-mute': 0.3,
-    legato: 0.45,
-  },
-};
 
 interface RhythmSlot {
   beat: number;
@@ -175,14 +153,6 @@ const GUITAR_OPEN_MIDI = [64, 59, 55, 50, 45, 40];
  * рука работает свободно, выше — это осознанно выбранная верхняя позиция.
  */
 const COMFORT_FRET = 12;
-
-const NATURAL_HARMONIC_SEMITONES: Record<number, number> = {
-  3: 31,
-  4: 28,
-  5: 24,
-  7: 19,
-  12: 12,
-};
 
 function seededRandom(seed: number): () => number {
   let value = seed >>> 0;
@@ -408,169 +378,10 @@ function closeSmallGaps(
   }
 }
 
-const TECHNIQUE_ARTICULATIONS: Record<GuitarTechnique['type'], NonNullable<MelodyBeatEvent['articulation']>> = {
-  bend: 'bend',
-  vibrato: 'vibrato',
-  'hammer-on': 'hammer',
-  'pull-off': 'pull',
-  slide: 'slide',
-  harmonic: 'harmonic',
-  'palm-mute': 'palm-mute',
-  legato: 'hammer',
-};
-
-/**
- * Шанс хаммер-она/пул-оффа в зависимости от шага по ладам.
- *
- * Полутон и целая — самые естественные шаги, их играют чаще всего.
- * Малая терция требует уверенного пальца, большая терция — уже «широкий»
- * приём, который берут заметно реже.
- */
-const LEGATO_CHANCE_BY_INTERVAL = [1, 1, 1, 0.85, 0.55, 0.25];
-
-function addTechnique(event: GeneratedMelodyEvent, technique: GuitarTechnique): void {
-  const techniques = event.techniques ?? [];
-  if (techniques.some(existing => existing.type === technique.type)) return;
-  event.techniques = [...techniques, technique];
-  if (!event.articulation || event.articulation === 'none') {
-    event.articulation = TECHNIQUE_ARTICULATIONS[technique.type];
-  }
-}
-
-/**
- * Назначение приёмов.
- *
- * Остались только те приёмы, которые **честно звучат**: нота играется на
- * своей высоте, а приём — это способ её взять. Бенд, слайд и вибрато
- * убраны: на семпле гитары их не сыграть (частоту семпла не тянуть),
- * и синтетическая имитация звучала «не по гитаре». Их место занимают
- * настоящие приёмы:
- *
- *  - **хаммер-он / пул-офф** — та же струна, шаг 1–4 лада, нота без паузы
- *    перед собой. Целая и малая терция — самые естественные шаги;
- *  - **гармоника** — натуральная (3, 4, 5, 7, 12 лад) или искусственная;
- *  - **palm-mute** — приглушение ладонью на низких струнах.
- *
- * Приёмов «ради процента» не бывает: если подходящей ноты нет — приёма
- * нет. Добор техник — только честная нотация легато (слив между нотами
- * на одной струне).
- */
-function applyMelodyTechniques(
-  events: GeneratedMelodyEvent[],
-  arrangement: FretLabArrangement,
-  style: StyleRule,
-  config: TechniqueGenerationConfig,
-): GeneratedMelodyEvent[] {
-  if (!config.enableTechniques) {
-    return events.map(event => ({ ...event, articulation: 'none', techniques: [] }));
-  }
-
-  const probabilities = {
-    ...DEFAULT_TECHNIQUE_CONFIG.techniqueProbabilities,
-    ...config.techniqueProbabilities,
-  };
-  const minimumRatio = Math.max(0, Math.min(1,
-    config.minimumTechniqueRatio ?? DEFAULT_TECHNIQUE_CONFIG.minimumTechniqueRatio,
-  ));
-  const random = seededRandom(arrangement.seed + 907);
-  const result = events.map(event => ({ ...event, techniques: [...(event.techniques ?? [])] }));
-  const soundingNotes = result.filter(event => !event.isRest && event.fret !== null);
-  let previous: GeneratedMelodyEvent | undefined;
-  const beatsPerBar = Math.max(1, arrangement.timeSignature.beats);
-  const phraseBeats = beatsPerBar * style.phraseLengthBars;
-
-  for (const event of result) {
-    if (event.isRest || event.fret === null) {
-      previous = undefined;
-      continue;
-    }
-
-    const midi = GUITAR_OPEN_MIDI[event.string] + event.fret;
-
-    // ── Легато по одной струне: хаммер-он, пул-офф ────────────────────────
-    // Легато возможно, только если предыдущая нота ещё звучит: пауза или
-    // рест означают новую щипку, а не хаммер-он.
-    const continues = previous !== undefined
-      && event.beatStart - (previous.beatStart + previous.durationBeats) <= 0.02;
-
-    if (previous && previous.fret !== null && previous.string === event.string && continues) {
-      const fretDelta = event.fret - previous.fret;
-      const interval = Math.abs(fretDelta);
-      if (interval >= 1 && interval <= 4) {
-        const chance = probabilities.legato * LEGATO_CHANCE_BY_INTERVAL[interval];
-        if (random() < chance) {
-          addTechnique(event, { type: fretDelta > 0 ? 'hammer-on' : 'pull-off' });
-          addTechnique(event, { type: 'legato' });
-        }
-      }
-    }
-
-    const phraseProgress = (event.beatStart % phraseBeats) / phraseBeats;
-    const naturalHarmonicFret = [3, 4, 5, 7, 12].includes(event.fret);
-    if (
-      arrangement.genre === 'Classical' &&
-      ((naturalHarmonicFret && random() < probabilities.harmonic) ||
-        (phraseProgress >= 0.55 && phraseProgress <= 0.75 && random() < probabilities.harmonic))
-    ) {
-      addTechnique(event, {
-        type: 'harmonic',
-        kind: naturalHarmonicFret ? 'natural' : 'artificial',
-        fret: naturalHarmonicFret ? event.fret : 12,
-        semitoneOffset: naturalHarmonicFret
-          ? (NATURAL_HARMONIC_SEMITONES[event.fret] ?? event.fret) - event.fret
-          : 12,
-      });
-    }
-
-    if (
-      ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Punk Rock'].includes(arrangement.genre) &&
-      event.string >= 3 &&
-      midi <= 64 &&
-      event.durationBeats <= 1 &&
-      random() < probabilities['palm-mute']
-    ) {
-      addTechnique(event, { type: 'palm-mute' });
-    }
-
-    previous = event;
-  }
-
-  if (arrangement.genre === 'Classical' && !soundingNotes.some(event =>
-    event.techniques?.some(technique => technique.type === 'harmonic'),
-  )) {
-    const target = soundingNotes[Math.floor(soundingNotes.length / 2)];
-    if (target) addTechnique(target, {
-      type: 'harmonic',
-      kind: 'artificial',
-      fret: 12,
-      semitoneOffset: 12,
-    });
-  }
-
-  // Добор техник — только честной нотацией: слив (легато) между нотами
-  // на одной струне. Никаких выдуманных приёмов.
-  const targetCount = Math.ceil(soundingNotes.length * minimumRatio);
-  let notesWithTechniques = soundingNotes.filter(event => (event.techniques?.length ?? 0) > 0).length;
-  for (let index = 1; index < soundingNotes.length && notesWithTechniques < targetCount; index++) {
-    const event = soundingNotes[index];
-    const previousNote = soundingNotes[index - 1];
-    if ((event.techniques?.length ?? 0) > 0) continue;
-    if (event.isRest || event.fret === null || previousNote.fret === null) continue;
-    if (previousNote.string !== event.string) continue;
-    if (event.beatStart - (previousNote.beatStart + previousNote.durationBeats) > 0.02) continue;
-
-    addTechnique(event, { type: 'legato' });
-    notesWithTechniques++;
-  }
-
-  return result;
-}
-
 export function generateMelodyEvents(
   arrangement: FretLabArrangement,
   scaleNotes: string[],
   rhythm: MelodyRhythm = 'style',
-  techniqueConfig: TechniqueGenerationConfig = {},
 ): GeneratedMelodyEvent[] {
   const beatsPerBar = Math.max(1, arrangement.timeSignature.beats);
   const scale = scaleNotes.map(normalizePitch).filter(note => pitchClass(note) >= 0);
@@ -642,7 +453,6 @@ export function generateMelodyEvents(
         beatStart: note.beatStart,
         durationBeats: note.durationBeats,
         velocity: Math.max(0.35, baseVelocity * dynamicArc),
-        articulation: 'none',
         accent: note.accent,
         duration: durationName(note.durationBeats),
       });
@@ -673,7 +483,6 @@ export function generateMelodyEvents(
           beatStart: restStart,
           durationBeats: restDuration,
           velocity: 0,
-          articulation: 'none',
           accent: false,
           duration: durationName(restDuration),
         });
@@ -684,26 +493,15 @@ export function generateMelodyEvents(
   // 🎸 Фингеринг-солвер: пересчитывает аппликатуру так, чтобы мелодию
   // было физически удобно играть (без невозможных растяжек и скачков).
   // Высота нот при этом не меняется — солвер меняет только струну и лад.
-  // Солвер работает до назначения техник, чтобы приёмы получили
-  // корректные MIDI-значения уже по итоговой аппликатуре.
   const fingeredEvents = ENABLE_FINGERING_SOLVER
     ? applyFingeringToNotes(events, MELODY_FINGERING_OPTIONS, detectLegatoFromPositions).notes
     : events;
-
-  const withTechniques = applyMelodyTechniques(fingeredEvents, arrangement, style, {
-    ...DEFAULT_TECHNIQUE_CONFIG,
-    ...techniqueConfig,
-    techniqueProbabilities: {
-      ...DEFAULT_TECHNIQUE_CONFIG.techniqueProbabilities,
-      ...techniqueConfig.techniqueProbabilities,
-    },
-  });
 
   // Живая динамика: сильная доля громче, проходные ноты — «живее» в
   // зависимости от стиля. Тайминг при этом точный: ритмическая сетка
   // должна читаться в табулатуре.
   return clampToArrangement(
-    humanizeDynamics(withTechniques, style, seededRandom(arrangement.seed + 613)),
+    humanizeDynamics(fingeredEvents, style, seededRandom(arrangement.seed + 613)),
     arrangement.bars * beatsPerBar,
   );
 }

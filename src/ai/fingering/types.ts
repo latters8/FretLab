@@ -1,5 +1,3 @@
-import type { GuitarTechnique } from '../../types/song';
-
 /**
  * Физическая позиция ноты на грифе.
  *
@@ -30,8 +28,6 @@ export interface FingeringNote {
   duration?: number;
   /** Сила удара 0..1 (опционально). */
   velocity?: number;
-  /** Техники исполнения (опционально). */
-  techniques?: GuitarTechnique[];
   /** Струна — заполняется солвером. */
   string?: number;
   /** Лад — заполняется солвером. */

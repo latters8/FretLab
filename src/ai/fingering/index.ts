@@ -56,7 +56,6 @@ export {
 export {
   applyFingeringToNotes,
   detectLegatoFromPositions,
-  detectLegatoFromTechniques,
   type ApplicatureTarget,
   type ApplyFingeringResult,
 } from './apply';

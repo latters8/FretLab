@@ -1,12 +1,13 @@
 // src/services/AIEngine.ts
-import type { GuitarTechnique, FretLabArrangement } from '../types/song';
+import type { FretLabArrangement } from '../types/song';
 import {
   ENABLE_FINGERING_SOLVER,
   applyFingeringToNotes,
-  detectLegatoFromTechniques,
+  detectLegatoFromPositions,
 } from '../ai/fingering';
 import { MELODY_FINGERING_OPTIONS } from '../config/fingering';
-import { MODE_INTERVALS, type Mode } from '../music/tonic';
+import { MODE_INTERVALS, getModeProgression, type Mode } from '../music/tonic';
+import { getStyleForMode, getStyleRule } from '../music/styleRules';
 import { generateMelodyEvents } from '../music/generators';
 
 export type VideoPlatform = 'youtube' | 'rutube' | 'vk';
@@ -197,47 +198,14 @@ export const processAIQuery = async (query: string): Promise<AIResponse> => {
   };
 };
 
-export type Technique =
-  | 'none' | 'hammer' | 'pull' | 'slide' | 'vibrato' | 'bend' | 'prebend'
-  | 'unison_bend' | 'grace' | 'fall' | 'ghost' | 'choke' | 'mute';
-
-/**
- * Переводит артикуляцию ядра генерации в технику табулатуры.
- *
- * Бенд, слайд и вибрато ядро больше не выдаёт — их нельзя честно сыграть
- * семплом гитары. Гармоника и palm-mute — самостоятельные приёмы, для них
- * в табулатуре отдельных значений нет, поэтому они идут как «mute»/«none».
- */
-const articulationToTechnique = (
-  articulation: string | undefined,
-): Technique => {
-  switch (articulation) {
-    case 'hammer': return 'hammer';
-    case 'pull': return 'pull';
-    case 'slide': return 'slide';
-    case 'bend': return 'bend';
-    case 'vibrato': return 'vibrato';
-    case 'palm-mute': return 'mute';
-    default: return 'none';
-  }
-};
-
 export interface LickNote {
   string: number;
   fret: number | null;
   duration?: string;
   isRest?: boolean;
-  articulation?: string;
-  technique?: Technique;
-  techniques?: GuitarTechnique[];
-  tiedToNext?: boolean;
   velocity?: number;
   accent?: boolean;
-  graceNote?: { string: number; fret: number };
-  bendAmount?: number;
   durationFactor?: number;
-  legatoGroup?: number;
-  isLegatoEnd?: boolean;
   /** Имя ноты (например, 'C#') — источник истины о высоте для фингеринг-солвера. */
   pitch?: string;
   /** Позиция левой руки (лад), рассчитанная фингеринг-солвером. */
@@ -300,320 +268,81 @@ export const applyFingeringToLickNotes = <T extends LickNote>(notes: T[]): T[] =
   return applyFingeringToNotes(
     notes,
     MELODY_FINGERING_OPTIONS,
-    detectLegatoFromTechniques,
+    detectLegatoFromPositions,
   ).notes;
 };
 
 // ============================================================
-// 🔥 РАСШИРЕННЫЕ РИТМИЧЕСКИЕ ПАТТЕРНЫ
+// 🎸 ЛИК ДЛЯ ГЛАВНОЙ СТРАНИЦЫ («ГРИФ ГИТАРЫ»)
 // ============================================================
 
-const RHYTHM_PATTERNS: Record<string, { name: string; durations: string[]; density: 'sparse' | 'medium' | 'dense' }> = {
-  straight: {
-    name: 'Straight 8ths',
-    durations: ['8n', '8n', '8n', '8n', '8n', '8n', '8n', '8n'],
-    density: 'medium'
-  },
-  straight_16ths: {
-    name: 'Straight 16ths',
-    durations: ['16n', '16n', '16n', '16n', '16n', '16n', '16n', '16n', '16n', '16n', '16n', '16n', '16n', '16n', '16n', '16n'],
-    density: 'dense'
-  },
-  shuffle: {
-    name: 'Shuffle 8ths',
-    durations: ['8n.', '8n', '8n.', '8n', '8n.', '8n', '8n.', '8n'],
-    density: 'medium'
-  },
-  shuffle_16ths: {
-    name: 'Shuffle 16ths',
-    durations: ['16n.', '16n', '16n.', '16n', '16n.', '16n', '16n.', '16n', '16n.', '16n', '16n.', '16n', '16n.', '16n', '16n.', '16n'],
-    density: 'dense'
-  },
-  swing: {
-    name: 'Swing 8ths',
-    durations: ['8n.', '8n', '8n.', '8n', '8n.', '8n', '8n.', '8n'],
-    density: 'medium'
-  },
-  syncopated: {
-    name: 'Syncopated Groove',
-    durations: ['8n', '8n.', '8n', '8n.', '16n', '8n', '8n.', '8n'],
-    density: 'medium'
-  },
-  syncopated_dense: {
-    name: 'Syncopated Dense',
-    durations: ['16n', '16n.', '8n', '16n', '16n.', '8n', '16n', '16n.', '8n', '16n', '16n.', '8n'],
-    density: 'dense'
-  },
-  dotted: {
-    name: 'Dotted Rhythms',
-    durations: ['4n.', '8n', '4n.', '8n', '4n.', '8n', '4n.', '8n'],
-    density: 'sparse'
-  },
-  dotted_swing: {
-    name: 'Dotted Swing',
-    durations: ['4n.', '8n', '8n.', '16n', '4n.', '8n', '8n.', '16n'],
-    density: 'medium'
-  },
-  triplet: {
-    name: 'Triplet Feel',
-    durations: ['8t', '8t', '8t', '8t', '8t', '8t', '8t', '8t', '8t', '8t', '8t', '8t'],
-    density: 'medium'
-  },
-  triplet_swing: {
-    name: 'Triplet Swing',
-    durations: ['8t', '8t.', '8t', '8t.', '8t', '8t.', '8t', '8t.', '8t', '8t.', '8t', '8t.'],
-    density: 'dense'
-  },
-  contrast: {
-    name: 'Contrast Rhythms',
-    durations: ['2n', '8n', '8n', '8n', '8n', '2n', '8n', '8n'],
-    density: 'sparse'
-  },
-  bossa: {
-    name: 'Bossa Nova',
-    durations: ['8n', '16n', '8n', '16n', '8n', '16n', '8n', '16n', '8n', '16n', '8n', '16n', '8n', '16n', '8n', '16n'],
-    density: 'dense'
-  }
-};
-
-// ============================================================
-// 🔥 РАСШИРЕННЫЕ МЕЛОДИЧЕСКИЕ ПАТТЕРНЫ
-// ============================================================
-
-const MELODY_PATTERNS: Record<string, { name: string; intervals: number[]; accentPositions: number[] }> = {
-  diatonic: {
-    name: 'Diatonic Steps',
-    intervals: [0, 1, 2, 3, 2, 1, 0, -1, -2, -3, -2, -1],
-    accentPositions: [0, 3, 6, 9]
-  },
-  diatonic_jump: {
-    name: 'Diatonic Jumps',
-    intervals: [0, 2, 1, 3, 2, 4, 3, 5, 4, 3, 2, 1],
-    accentPositions: [0, 3, 6, 9]
-  },
-  arpeggio_major: {
-    name: 'Major Arpeggio',
-    intervals: [0, 2, 4, 7, 9, 11, 7, 4, 2, 0],
-    accentPositions: [0, 3, 6, 9]
-  },
-  arpeggio_minor: {
-    name: 'Minor Arpeggio',
-    intervals: [0, 2, 3, 7, 10, 7, 3, 2, 0],
-    accentPositions: [0, 3, 6, 9]
-  },
-  arpeggio_7th: {
-    name: '7th Arpeggio',
-    intervals: [0, 2, 4, 7, 10, 14, 10, 7, 4, 2, 0],
-    accentPositions: [0, 3, 6, 9]
-  },
-  blues: {
-    name: 'Blues Scale',
-    intervals: [0, 1, 3, 5, 6, 7, 6, 5, 3, 1, 0],
-    accentPositions: [0, 3, 6, 9]
-  },
-  blues_bend: {
-    name: 'Blues Bends',
-    intervals: [0, 1, 3, 5, 6, 5, 3, 1, 0],
-    accentPositions: [0, 2, 4, 6]
-  },
-  pentatonic_major: {
-    name: 'Major Pentatonic',
-    intervals: [0, 2, 4, 7, 9, 7, 4, 2, 0],
-    accentPositions: [0, 3, 6, 9]
-  },
-  pentatonic_minor: {
-    name: 'Minor Pentatonic',
-    intervals: [0, 3, 5, 7, 10, 7, 5, 3, 0],
-    accentPositions: [0, 3, 6, 9]
-  },
-  chromatic_approach: {
-    name: 'Chromatic Approach',
-    intervals: [0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5],
-    accentPositions: [0, 3, 6, 9]
-  },
-  leaps: {
-    name: 'Melodic Leaps',
-    intervals: [0, 5, 2, 7, 4, 9, 5, 2, 0],
-    accentPositions: [0, 3, 6, 9]
-  },
-  octave_pattern: {
-    name: 'Octave Pattern',
-    intervals: [0, 12, 0, 12, 0, 12, 0],
-    accentPositions: [0, 2, 4, 6]
-  },
-  mixed: {
-    name: 'Mixed Pattern',
-    intervals: [0, 2, 3, 5, 3, 2, 0, 2, 4, 5, 4, 2],
-    accentPositions: [0, 3, 6, 9]
-  },
-  modal: {
-    name: 'Modal Pattern',
-    intervals: [0, 2, 3, 2, 5, 2, 7, 5, 3, 2, 0],
-    accentPositions: [0, 3, 6, 9]
-  }
-};
-
-// ============================================================
-// 🔥 ГЕНЕРАЦИЯ РАЗНООБРАЗНЫХ ФРАЗ (ДЛЯ TABLATURE)
-// ============================================================
-
+/**
+ * Фраза для главной страницы.
+ *
+ * Собирается **тем же ядром**, что и в соло-генераторе: база мелодических
+ * фигур (`phraseLibrary`), теория (`melodyTheory`) и планировщик фраз
+ * (`phrasePlanner`). Стиль выводится из лада: блюзовый лад играется
+ * по-блюзовому, лидийский — по-джазовому.
+ *
+ * Так фраза на грифе и фраза в соло-генераторе звучат одинаково — это
+ * один генератор, а не два похожих.
+ */
 export const generateSmartLick = (
-  scaleNotes: string[], 
-  keyNote: string, 
+  scaleNotes: string[],
+  keyNote: string,
   mode: string,
   bpm: number = 120,
   ..._extraArgs: unknown[]
 ): Lick => {
-  const safeScaleNotes = (scaleNotes && scaleNotes.length > 0) ? scaleNotes : ['C', 'D', 'E', 'G', 'A'];
-  
-  const rhythmKeys = Object.keys(RHYTHM_PATTERNS);
-  const selectedRhythmKey = rhythmKeys[Math.floor(Math.random() * rhythmKeys.length)];
-  const rhythm = RHYTHM_PATTERNS[selectedRhythmKey];
-  
-  const melodyKeys = Object.keys(MELODY_PATTERNS);
-  const selectedMelodyKey = melodyKeys[Math.floor(Math.random() * melodyKeys.length)];
-  const melody = MELODY_PATTERNS[selectedMelodyKey];
-  
-  let intervals: number[] = [];
-  let durations: string[] = [];
-  let accentPositions: number[] = [];
-  let techniques: Technique[] = [];
-  
-  const phraseLength = Math.floor(Math.random() * 8) + 8;
-  
-  for (let i = 0; i < phraseLength; i++) {
-    const melodyIdx = i % melody.intervals.length;
-    let interval = melody.intervals[melodyIdx];
-    
-    if (Math.random() > 0.7) {
-      const variation = Math.floor(Math.random() * 3) - 1;
-      interval = Math.max(0, Math.min(12, interval + variation));
-    }
-    
-    intervals.push(interval);
-  }
-  
-  for (let i = 0; i < phraseLength; i++) {
-    const rhythmIdx = i % rhythm.durations.length;
-    let duration = rhythm.durations[rhythmIdx];
-    
-    if (Math.random() > 0.85) {
-      const alternatives = ['16n', '8n', '4n', '8n.', '16n.'];
-      duration = alternatives[Math.floor(Math.random() * alternatives.length)];
-    }
-    
-    durations.push(duration);
-  }
-  
-  for (let i = 0; i < phraseLength; i++) {
-    const isAccent = melody.accentPositions.includes(i % melody.accentPositions.length) ||
-                    (i % 4 === 0 && Math.random() > 0.5);
-    accentPositions.push(isAccent ? 1 : 0);
-  }
-  
-  for (let i = 0; i < phraseLength; i++) {
-    let tech: Technique = 'none';
-    const rand = Math.random();
-    
-    if (durations[i] === '16n' || durations[i] === '16n.') {
-      tech = rand > 0.6 ? 'hammer' : (rand > 0.3 ? 'pull' : 'none');
-    } else if (durations[i] === '8n' || durations[i] === '8n.') {
-      tech = rand > 0.7 ? 'hammer' : 'none';
-    } else if (durations[i] === '8t' || durations[i] === '16t') {
-      tech = rand > 0.5 ? 'hammer' : 'pull';
-    }
-    
-    techniques.push(tech);
-  }
-  
-  const startFret = Math.floor(Math.random() * 5) + 3;
-  let currentString = Math.floor(Math.random() * 3) + 2;
-  let lastScaleIdx = Math.floor(safeScaleNotes.length / 2);
-  
-  const notes: LickNote[] = [];
-  
-  for (let i = 0; i < intervals.length; i++) {
-    const degree = intervals[i];
-    const noteIndex = (lastScaleIdx + degree + safeScaleNotes.length) % safeScaleNotes.length;
-    const selectedNote = safeScaleNotes[noteIndex];
-    
-    let fret = findFretForNote(selectedNote, currentString, 0, 21);
-    
-    if (fret < startFret - 3 || fret > startFret + 5) {
-      for (let s = 1; s <= 4; s++) {
-        const altFret = findFretForNote(selectedNote, s, 0, 18);
-        if (altFret >= startFret - 2 && altFret <= startFret + 4) {
-          currentString = s;
-          fret = altFret;
-          break;
-        }
-      }
-    }
-    
-    const isAccent = accentPositions[i] === 1;
-    const isRest = Math.random() > 0.92;
-    
-    if (isRest) {
-      notes.push({
-        string: 0,
-        fret: null,
-        isRest: true,
-        duration: durations[i],
-        technique: 'none',
-        velocity: 0,
-        accent: false
-      });
-    } else {
-      notes.push({
-        string: currentString,
-        fret: Math.max(0, fret),
-        duration: durations[i],
-        technique: techniques[i] || 'none',
-        tiedToNext: false,
-        velocity: isAccent ? 0.9 : 0.6,
-        accent: isAccent,
-        durationFactor: 1,
-        pitch: selectedNote
-      });
-    }
-    
-    lastScaleIdx = noteIndex;
-    
-    if (Math.random() > 0.8) {
-      const newString = Math.floor(Math.random() * 4) + 1;
-      if (Math.abs(newString - currentString) <= 2) {
-        currentString = newString;
-      }
-    }
-  }
-  
-  if (notes.length > 0 && !notes[notes.length - 1].isRest) {
-    const lastNote = notes[notes.length - 1];
-    lastNote.duration = '2n';
-    // Финальная нота держится — вибрато сюда не возвращаем: приём должен
-    // честно звучать, а имитация вибрато звучала «не по гитаре».
-    lastNote.technique = 'none';
-    lastNote.velocity = 0.9;
-    lastNote.accent = true;
-  }
-  
-  const feelNames: Record<string, string> = {
-    straight: 'Straight',
-    shuffle: 'Shuffle',
-    swing: 'Swing',
-    syncopated: 'Syncopated',
-    dotted: 'Dotted',
-    triplet: 'Triplet'
+  const safeScale = (scaleNotes && scaleNotes.length > 0) ? scaleNotes : ['C', 'D', 'E', 'G', 'A'];
+  const safeKey = keyNote || 'C';
+  const genre = getStyleForMode(mode);
+  const style = getStyleRule(genre);
+  const beatsPerBar = 4;
+  const bars = 4;
+
+  const progression = getModeProgression(safeKey, mode, safeScale);
+  const arrangement: FretLabArrangement = {
+    title: `${safeKey} ${mode} Lick`,
+    genre,
+    key: safeKey,
+    mode,
+    bpm,
+    timeSignature: { beats: beatsPerBar, noteValue: 4 },
+    bars,
+    seed: 1337,
+    sections: [{ name: 'Verse', startBar: 0, bars }],
+    chords: progression.map((chord, index) => ({
+      track: 'chords' as const,
+      chord: chord.name,
+      notes: chord.notes,
+      beatStart: index * beatsPerBar,
+      durationBeats: beatsPerBar,
+      velocity: 0.8,
+    })),
+    melody: [],
+    bass: [],
+    drums: [],
   };
-  
-  const rhythmName = feelNames[selectedRhythmKey.split('_')[0]] || selectedRhythmKey;
-  
+
+  const melody = generateMelodyEvents(arrangement, safeScale, 'style');
+  const notes: LickNote[] = melody.map(event => ({
+    string: event.string,
+    fret: event.fret,
+    isRest: event.isRest,
+    duration: event.duration,
+    velocity: event.velocity,
+    accent: event.accent,
+    pitch: event.pitch,
+    position: event.position,
+  }));
+
   return {
-    id: `lick-${Date.now()}`,
-    name: `${rhythmName} ${selectedMelodyKey.replace('_', ' ')} ${keyNote} ${mode.replace(/_/g, ' ')}`,
-    notes: applyFingeringToLickNotes(notes),
+    id: `lick-${safeKey}-${mode}-${style.phraseLengthBars}`,
+    name: `${mode.replace(/_/g, ' ')} ${safeKey}`,
+    notes,
     tempo: bpm,
-    feel: 'straight'
+    feel: style.feel === 'straight' ? 'straight' : 'shuffle',
   };
 };
 
@@ -779,7 +508,6 @@ export const getPhraseSuggestions = (
       string: 2,
       fret: note.fret,
       duration: note.duration,
-      technique: 'none' as Technique,
       velocity: 0.8,
       pitch: note.pitch
     }))),
@@ -800,7 +528,6 @@ export const getPhraseSuggestions = (
         string: 2,
         fret: findFretForNote(note, 2, 0, 21),
         duration: i === 0 ? '2n' : '8n',
-        technique: i % 2 === 0 ? 'hammer' as Technique : 'pull' as Technique,
         velocity: 0.75,
         pitch: note
       }))),
@@ -820,10 +547,7 @@ export const getPhraseSuggestions = (
     : shapeIntervals.map(interval => ALL_NOTES[(rootIndex + interval) % 12]);
   const shapeBaseFret = findFretForNote(shapeNotes[0], 2, 0, 21);
   const shapeFrets = shapeIntervals.map(interval => Math.max(0, Math.min(21, shapeBaseFret + interval)));
-  // Только честные приёмы: форма 3-6-5-3 — это четыре отдельные ноты,
-  // их берут щипком. Слайд/бенд/вибрато сюда не возвращаем: их больше
-  // нечем честно прозвучать.
-  const shapeTechniques: Technique[] = ['none', 'hammer', 'pull', 'none'];
+  // Форма 3-6-5-3 — это четыре отдельные ноты, их берут щипком.
   const shapeDurations = ['16n', '16n', '8n', '4n'];
   const shapeVelocities = [0.9, 0.85, 0.95, 0.9];
 
@@ -836,7 +560,6 @@ export const getPhraseSuggestions = (
       string: 2,
       fret: shapeFrets[i],
       duration: shapeDurations[i],
-      technique: shapeTechniques[i],
       velocity: shapeVelocities[i],
       pitch: note
     }))),
@@ -1014,8 +737,6 @@ export const generateSynchronizedSolo = (
     beatStart: event.beatStart,
     beatDuration: event.durationBeats,
     duration: event.duration,
-    technique: articulationToTechnique(event.articulation),
-    techniques: event.techniques ?? [],
     accent: event.accent ?? false,
     velocity: event.velocity,
     pitch: event.pitch,

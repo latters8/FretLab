@@ -50,3 +50,35 @@ export const STYLE_RULES: Record<FretLabGenre, StyleRule> = {
 export function getStyleRule(genre: FretLabGenre): StyleRule {
   return STYLE_RULES[genre];
 }
+
+/**
+ * Стиль по ладу.
+ *
+ * На главной странице жанра нет — есть лад. Но лад задаёт характер
+ * игры: блюзовый лад играется по-блюзовому, лидийский — по-джазовому,
+ * дорийский — в гроове. Стиль выбирается по этому признаку, чтобы фраза
+ * звучала так, как этот лад и предполагает.
+ */
+const STYLE_BY_MODE: Record<string, FretLabGenre> = {
+  major: 'Rock',
+  minor: 'Hard Rock',
+  aeolian: 'Hard Rock',
+  harmonic_minor: 'Metal',
+  melodic_minor: 'Metal',
+  dorian: 'Groove Metal',
+  phrygian: 'Metal',
+  lydian: 'Jazz',
+  mixolydian: 'Blues Rock',
+  locrian: 'Thrash Metal',
+  pentatonic: 'Rock',
+  blues: 'Blues',
+  maj7_arp: 'Jazz',
+  min7_arp: 'Neo Soul',
+  dom7_arp: 'Blues',
+  dom9_arp: 'Jazz',
+  altered: 'Jazz',
+};
+
+export function getStyleForMode(mode: string): FretLabGenre {
+  return STYLE_BY_MODE[mode] ?? 'Rock';
+}

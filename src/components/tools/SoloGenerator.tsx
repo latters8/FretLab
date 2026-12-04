@@ -711,12 +711,6 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
           duration: note.duration,
           pitch: note.pitch,
           position: note.position,
-          technique: note.articulation === 'harmonic'
-            ? 'none'
-            : note.articulation === 'palm-mute'
-              ? 'none'
-              : note.articulation,
-          techniques: note.techniques ?? [],
           accent: note.accent,
           velocity: note.velocity,
         })));
@@ -781,12 +775,6 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
         duration: note.duration ?? '8n',
         pitch: note.pitch,
         position: note.position,
-        technique: note.articulation === 'harmonic'
-          ? 'none'
-          : note.articulation === 'palm-mute'
-            ? 'none'
-            : note.articulation,
-        techniques: note.techniques ?? [],
         accent: note.accent,
         velocity: note.velocity,
       }))),
@@ -827,12 +815,6 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
         duration: note.duration ?? '8n',
         pitch: note.pitch,
         position: note.position,
-        technique: note.articulation === 'harmonic'
-          ? 'none'
-          : note.articulation === 'palm-mute'
-            ? 'none'
-            : note.articulation,
-        techniques: note.techniques ?? [],
         accent: note.accent,
         velocity: note.velocity,
       }))),
@@ -888,24 +870,10 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
 
     if (isSoloOn) {
       const stringToFreq = [329.63, 246.94, 196.00, 146.83, 110.00, 82.41];
-      
-      const stats = {
-        total: data.notes.length,
-        rest: 0,
-        nullFret: 0,
-        pushed: 0,
-        durations: {} as Record<string, number>,
-      };
 
       data.notes.forEach(note => {
-        if (note.isRest) {
-          stats.rest++;
-          return;
-        }
-        if (note.fret === null) {
-          stats.nullFret++;
-          return;
-        }
+        if (note.isRest) return;
+        if (note.fret === null) return;
 
         // 🐛 FIX: time тоже в битах — конвертируем в секунды (та же причина,
         // что и у аккордов: иначе ноты солиста разъезжаются с темпом)
@@ -921,18 +889,10 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
           freq,
           duration,
           velocity,
-          techniques: note.techniques ?? [],
           soundMode: guitarSoundMode,
           barIndex: Math.floor(note.beatStart / beatsPerBar)
         });
-
-        stats.pushed++;
-        const durKey = `${note.duration ?? 'unknown'}:${duration.toFixed(3)}`;
-        stats.durations[durKey] = (stats.durations[durKey] || 0) + 1;
       });
-
-      console.log('[SoloGenerator] stats', stats);
-      console.log('[SoloGenerator] durationsTop', Object.entries(stats.durations).sort((a,b)=>b[1]-a[1]).slice(0,10));
     }
 
     if (isBassOn && bassNotes.length > 0) {
@@ -993,12 +953,11 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       if (value.type === 'chord') {
         audioManager.playGuitarChord(value.notes, value.duration, time);
       } else if (value.type === 'solo_web_audio') {
-        audioManager.playGuitarNoteWithTechniques(
+        audioManager.playGuitarNoteAt(
           value.freq,
           value.duration,
           time + 0.05,
           value.velocity,
-          value.techniques,
           value.soundMode,
         );
       } else if (value.type === 'drum') {

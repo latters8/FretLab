@@ -3,7 +3,6 @@
 import * as Tone from 'tone';
 import { playPluckedGuitarChord } from '../utils/pluckedGuitarChord';
 import { parseChord } from '../utils/chordMath';
-import type { GuitarTechnique } from '../types/song';
 
 export type GuitarSoundMode = 'samples' | 'synth';
 
@@ -41,8 +40,6 @@ class AudioManager {
 
   // 📊 Ссылки на осцилляторы для Web Audio API
   private oscillators: OscillatorNode[] = [];
-  private filters: BiquadFilterNode[] = [];
-  private timeouts: number[] = [];
 
 // 📋 Очередь отложенных EQ команд (накапливаем до старта контекста)
   private pendingEQ: { band: 'low' | 'mid' | 'high'; value: number }[] = [];
@@ -368,51 +365,36 @@ class AudioManager {
     }
   }
 
-  public playGuitarNoteWithTechniques(
+  /**
+   * Проигрывание ноты солиста.
+   *
+   * Приёмов (бенд, слайд, вибрато, хаммер-он) здесь нет: семпл гитары их
+   * не передаёт, а синтетическая имитация звучала не как гитара. Нота звучит
+   * как нота — высота, длительность, динамика.
+   */
+  public playGuitarNoteAt(
     freq: number,
     duration: number,
     time: number,
     velocity: number,
-    techniques: GuitarTechnique[],
     soundMode: GuitarSoundMode = 'samples',
   ): void {
     if (soundMode === 'synth') {
-      this.playWebAudioGuitarNote(freq, duration, time, velocity, techniques, 'electro-lead');
-      return;
-    }
-
-    if (techniques.length === 0) {
-      this.playGuitarNote(freq, duration, time, velocity);
+      this.playWebAudioGuitarNote(freq, duration, time, velocity, 'electro-lead');
       return;
     }
 
     if (this.guitarSampler?.loaded) {
-      const harmonic = techniques.find((item): item is Extract<GuitarTechnique, { type: 'harmonic' }> =>
-        item.type === 'harmonic',
-      );
-      const isPalmMuted = techniques.some(item => item.type === 'palm-mute');
-      const isLegato = techniques.some(item =>
-        item.type === 'hammer-on' || item.type === 'pull-off' || item.type === 'legato',
-      );
-      // Высота ноты — настоящая. Бенд, слайд и вибрато больше не
-      // имитируются: семпл гитары нельзя «стянуть» по высоте, а
-      // синтетическая имитация звучала не как гитара. Гармоника — другой
-      // случай: это реальный сдвиг на 12 полутонов, его играть можно.
-      const sampleFrequency = harmonic?.semitoneOffset === undefined
-        ? freq
-        : freq * Math.pow(2, harmonic.semitoneOffset / 12);
-      const sampleDuration = isPalmMuted ? Math.max(0.04, duration * 0.55) : duration;
-
       this.guitarSampler.triggerAttackRelease(
-        Tone.Frequency(sampleFrequency).toNote(),
-        sampleDuration,
+        Tone.Frequency(freq).toNote(),
+        duration,
         time,
-        velocity * (isLegato ? 0.85 : 1),
+        velocity,
       );
       return;
     }
 
-    this.playWebAudioGuitarNote(freq, duration, time, velocity, techniques);
+    this.playWebAudioGuitarNote(freq, duration, time, velocity);
   }
 
   public playGuitarChord(notes: string[], duration: number, time?: number, velocity: number = 0.2): void {
@@ -445,7 +427,6 @@ class AudioManager {
     duration: number,
     startTime?: number,
     velocity: number = 0.85,
-    techniques: GuitarTechnique[] = [],
     voice: 'guitar' | 'electro-lead' = 'guitar',
   ): void {
     const ctx = this.getAudioContext();
@@ -453,28 +434,7 @@ class AudioManager {
     const time = startTime ?? Tone.now() + 0.05;
 
     try {
-      const harmonic = techniques.find((item): item is Extract<GuitarTechnique, { type: 'harmonic' }> =>
-        item.type === 'harmonic',
-      );
-      const isHarmonic = techniques.some(item => item.type === 'harmonic');
-      const isPalmMuted = techniques.some(item => item.type === 'palm-mute');
-      const isLegato = techniques.some(item =>
-        item.type === 'hammer-on' || item.type === 'pull-off' || item.type === 'legato',
-      );
-      const audibleDuration = isPalmMuted ? Math.max(0.04, duration * 0.55) : duration;
-      const harmonicFrequency = harmonic?.semitoneOffset === undefined
-        ? freq
-        : freq * Math.pow(2, harmonic.semitoneOffset / 12);
-      const outputFilter = isPalmMuted ? ctx.createBiquadFilter() : null;
-
-      if (outputFilter) {
-        outputFilter.type = 'lowpass';
-        outputFilter.frequency.setValueAtTime(1100, time);
-        outputFilter.Q.setValueAtTime(0.7, time);
-        Tone.connect(outputFilter as any, this.channels.guitar);
-        this.filters.push(outputFilter);
-      }
-
+      const audibleDuration = duration;
       const isElectroLead = voice === 'electro-lead';
       const oscillatorSpecs: { frequencyMultiplier: number; level: number; detuneCents: number }[] = isElectroLead
         ? [
@@ -483,24 +443,24 @@ class AudioManager {
             { frequencyMultiplier: 2, level: 0.16, detuneCents: 0 },
           ]
         : [
-            { frequencyMultiplier: 1, level: isHarmonic ? 0.28 : 0.95, detuneCents: 0 },
-            { frequencyMultiplier: 2, level: isHarmonic ? 0.45 : 0.3, detuneCents: 0 },
-            { frequencyMultiplier: isHarmonic ? 3 : 1.25, level: 0.2, detuneCents: 0 },
+            { frequencyMultiplier: 1, level: 0.95, detuneCents: 0 },
+            { frequencyMultiplier: 2, level: 0.3, detuneCents: 0 },
+            { frequencyMultiplier: 1.25, level: 0.2, detuneCents: 0 },
           ];
 
       oscillatorSpecs.forEach((spec, index) => {
         const oscillator = ctx.createOscillator();
         const gain = ctx.createGain();
         const noteEnd = time + audibleDuration * (isElectroLead ? 1 : index === 0 ? 1 : index === 1 ? 0.8 : 0.6);
-        const attackDuration = Math.min(isLegato ? 0.003 : 0.01, audibleDuration * 0.2);
-        const baseFrequency = harmonicFrequency * spec.frequencyMultiplier;
+        const attackDuration = Math.min(0.01, audibleDuration * 0.2);
+        const baseFrequency = freq * spec.frequencyMultiplier;
 
-        oscillator.type = isHarmonic ? 'sine' : isElectroLead ? 'sawtooth' : index === 0 ? 'triangle' : index === 1 ? 'sawtooth' : 'sine';
+        oscillator.type = isElectroLead ? 'sawtooth' : index === 0 ? 'triangle' : index === 1 ? 'sawtooth' : 'sine';
         oscillator.detune.setValueAtTime(spec.detuneCents, time);
         oscillator.frequency.setValueAtTime(baseFrequency, time);
 
         gain.gain.setValueAtTime(0, time);
-        const peakGain = velocity * spec.level * (isLegato ? 0.85 : 1);
+        const peakGain = velocity * spec.level;
         gain.gain.linearRampToValueAtTime(peakGain, time + attackDuration);
         const releaseDuration = Math.min(0.12, audibleDuration * 0.25);
         const releaseStart = noteEnd - releaseDuration;
@@ -509,27 +469,11 @@ class AudioManager {
         }
         gain.gain.exponentialRampToValueAtTime(0.001, noteEnd);
         oscillator.connect(gain);
-        if (outputFilter) {
-          gain.connect(outputFilter);
-        } else {
-          Tone.connect(gain as any, this.channels.guitar);
-        }
+        Tone.connect(gain as any, this.channels.guitar);
         oscillator.start(time);
         oscillator.stop(noteEnd + 0.05);
         this.trackOscillator(oscillator);
       });
-
-      if (outputFilter) {
-        const disconnectDelay = Math.max(0, (time + audibleDuration + 0.1 - Tone.now()) * 1000);
-        const timeout = window.setTimeout(() => {
-          outputFilter.disconnect();
-          const filterIndex = this.filters.indexOf(outputFilter);
-          if (filterIndex !== -1) this.filters.splice(filterIndex, 1);
-          const timeoutIndex = this.timeouts.indexOf(timeout);
-          if (timeoutIndex !== -1) this.timeouts.splice(timeoutIndex, 1);
-        }, disconnectDelay);
-        this.timeouts.push(timeout);
-      }
     } catch (err) {
       console.error('Ошибка воспроизведения гитарной ноты:', err);
     }
@@ -694,14 +638,6 @@ private getBackingChord(chordName: string): { rootName: string; intervals: numbe
       try { osc.stop(); osc.disconnect(); } catch(_) {}
     });
     this.oscillators = [];
-
-    this.filters.forEach(filter => {
-      try { filter.disconnect(); } catch (_) {}
-    });
-    this.filters = [];
-
-    this.timeouts.forEach(clearTimeout);
-    this.timeouts = [];
   }
 
   public async init() {

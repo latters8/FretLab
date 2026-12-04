@@ -9,7 +9,6 @@ interface TabNote {
   string: number;
   fret: number | null;
   isRest: boolean;
-  articulation: 'none' | 'vibrato';
 }
 
 const DURATION_WEIGHTS = [
@@ -78,7 +77,7 @@ const AutoTab: React.FC = () => {
       
       if (notesInBurst >= maxBurst) {
         const isLongRest = Math.random() > 0.5;
-        phrase.push({ x: currentX, string: 0, fret: null, isRest: true, articulation: 'none' });
+        phrase.push({ x: currentX, string: 0, fret: null, isRest: true });
         currentX += isLongRest ? 120 : 60;
         notesInBurst = 0;
         maxBurst = Math.floor(Math.random() * 5) + 3;
@@ -110,14 +109,11 @@ const AutoTab: React.FC = () => {
         rnd -= d.weight;
       }
 
-      const isLongNote = selectedDur.dur === '4n';
-      
       phrase.push({
         x: currentX,
         string: uniqueBox[currentScaleIdx].s,
         fret: uniqueBox[currentScaleIdx].f,
         isRest: false,
-        articulation: isLongNote && Math.random() > 0.3 ? 'vibrato' : 'none'
       });
 
       currentX += selectedDur.width;
@@ -150,7 +146,7 @@ const AutoTab: React.FC = () => {
       { p: 15, msg: `Extracting ${keyNote} tonal centers...` },
       { p: 40, msg: `Mapping ${mode.replace(/_/g, ' ')} CAGED boxes...` },
       { p: 65, msg: 'Applying rhythmic momentum and inertia...' },
-      { p: 85, msg: 'Injecting organic rests and vibrato articulations...' },
+      { p: 85, msg: 'Injecting organic rests and phrasing...' },
       { p: 100, msg: 'Done! Rendering generated tablature...' }
     ];
 
@@ -251,15 +247,6 @@ const AutoTab: React.FC = () => {
                      <g key={i}>
                        <rect x={n.x - 10} y={yPos - 12} width="20" height="16" fill="var(--bg-panel)" />
                        <text x={n.x} y={yPos} fill="var(--text-primary)" fontSize="14" fontWeight="900" textAnchor="middle">{n.fret}</text>
-                       
-                       {n.articulation === 'vibrato' && (
-                         <path 
-                           d={`M ${n.x - 6} ${yPos - 18} Q ${n.x - 3} ${yPos - 21} ${n.x} ${yPos - 18} T ${n.x + 6} ${yPos - 18}`} 
-                           fill="transparent" 
-                           stroke="var(--accent)" 
-                           strokeWidth="1.5"
-                         />
-                       )}
                      </g>
                    );
                  })}

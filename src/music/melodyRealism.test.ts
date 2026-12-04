@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateMelodyEvents, type GeneratedMelodyEvent } from './generators';
 import { MODE_INTERVALS, type Mode } from './tonic';
-import type { FretLabArrangement, FretLabGenre, GuitarTechnique } from '../types/song';
+import type { FretLabArrangement, FretLabGenre } from '../types/song';
+import { detectLegatoFromPositions } from '../ai/fingering/apply';
 
 const NOTE_CLASSES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -37,23 +38,8 @@ const scaleOf = (key: string, mode: Mode): string[] => {
   return MODE_INTERVALS[mode].map(interval => NOTE_CLASSES[(root + interval) % 12]);
 };
 
-const techniquesOf = (event: GeneratedMelodyEvent): GuitarTechnique[] => event.techniques ?? [];
-
 const sounding = (events: GeneratedMelodyEvent[]): GeneratedMelodyEvent[] =>
   events.filter(event => !event.isRest && event.fret !== null);
-
-/** Соседние звучащие ноты (без пауз между ними). */
-function neighbours(events: GeneratedMelodyEvent[]): Array<[GeneratedMelodyEvent, GeneratedMelodyEvent]> {
-  const result: Array<[GeneratedMelodyEvent, GeneratedMelodyEvent]> = [];
-  const list = sounding(events);
-  for (let index = 1; index < list.length; index++) {
-    const previous = list[index - 1];
-    const current = list[index];
-    const gap = current.beatStart - (previous.beatStart + previous.durationBeats);
-    if (gap < 0.01) result.push([previous, current]);
-  }
-  return result;
-}
 
 describe('человечная гитарная мелодия', () => {
   it('не играет на открытых струнах', () => {
@@ -72,27 +58,26 @@ describe('человечная гитарная мелодия', () => {
     });
   });
 
-  it('ставит хаммер-он и пул-офф только в пределах одной струны', () => {
+  it('легато задаёт сама аппликатура, а не метка в нотации', () => {
     const value = arrangement({ genre: 'Blues', mode: 'blues', bars: 16, seed: 21 });
     const events = generateMelodyEvents(value, scaleOf(value.key, 'blues'));
+    const list = sounding(events);
 
-    let legatoCount = 0;
-    neighbours(events).forEach(([previous, current]) => {
-      const types = techniquesOf(current).map(technique => technique.type);
-      const isLegato = types.includes('hammer-on') || types.includes('pull-off');
-      if (!isLegato) return;
-      legatoCount++;
+    let legatoMoves = 0;
+    for (let index = 1; index < list.length; index++) {
+      const previous = list[index - 1];
+      const current = list[index];
+      const gap = current.beatStart - (previous.beatStart + previous.durationBeats);
+      if (gap >= 0.01) continue;
+      if (detectLegatoFromPositions(current, previous)) legatoMoves++;
+    }
 
-      expect(previous.string).toBe(current.string);
-      const interval = Math.abs((current.fret ?? 0) - (previous.fret ?? 0));
-      expect(interval).toBeGreaterThanOrEqual(1);
-      expect(interval).toBeLessThanOrEqual(4);
-    });
-
-    expect(legatoCount).toBeGreaterThan(0);
+    // Легато больше не нужно помечать: оно определяется положением
+    // руки — соседние ноты на одной струне с шагом 1–4 лада.
+    expect(legatoMoves).toBeGreaterThan(0);
   });
 
-  it('не выдаёт приёмов, которые нельзя честно сыграть', () => {
+  it('не выдаёт приёмов, которых нет в нотации', () => {
     const genres: FretLabGenre[] = ['Rock', 'Blues', 'Funk', 'Metal', 'Classical', 'Jazz'];
     const modes: Mode[] = ['major', 'minor', 'pentatonic', 'blues', 'dorian'];
 
@@ -102,13 +87,12 @@ describe('человечная гитарная мелодия', () => {
           const value = arrangement({ genre, mode, seed, bars: 16 });
           const events = generateMelodyEvents(value, scaleOf(value.key, mode));
 
-          // Бенд, слайд и вибрато семплом гитары не сыграть: частоту
-          // семпла нельзя тянуть. Такие приёмы в генерации не появляются.
+          // Бенд, слайд, вибрато, хаммер-он семплом гитары не сыграть:
+          // семпл нельзя тянуть по высоте. В нотации их нет — значит,
+          // нечего и выдумывать.
           events.forEach(event => {
-            const types = techniquesOf(event).map(technique => technique.type);
-            expect(types).not.toContain('bend');
-            expect(types).not.toContain('slide');
-            expect(types).not.toContain('vibrato');
+            expect('techniques' in event).toBe(false);
+            expect('articulation' in event).toBe(false);
           });
         }
       });
@@ -230,36 +214,27 @@ describe('человечная гитарная мелодия', () => {
     });
   });
 
-  it('держит разнообразие честных приёмов: легато, гармоника, palm-mute', () => {
+  it('играет живо: удар не одинаковый у всех нот', () => {
     const genres: FretLabGenre[] = ['Rock', 'Blues', 'Funk', 'Metal', 'Classical'];
     const modes: Mode[] = ['major', 'minor', 'pentatonic', 'blues', 'dorian'];
 
     genres.forEach(genre => {
       modes.forEach(mode => {
-        const counts = { legato: 0, harmonic: 0, palmMute: 0, notes: 0 };
+        const velocities: number[] = [];
 
         for (let seed = 1; seed <= 4; seed++) {
           const value = arrangement({ genre, mode, seed, bars: 16 });
-          const list = sounding(generateMelodyEvents(value, scaleOf(value.key, mode)));
-          counts.notes += list.length;
-          list.forEach(event => {
-            const types = techniquesOf(event).map(technique => technique.type);
-            if (types.includes('hammer-on') || types.includes('pull-off')) counts.legato++;
-            if (types.includes('harmonic')) counts.harmonic++;
-            if (types.includes('palm-mute')) counts.palmMute++;
-          });
+          sounding(generateMelodyEvents(value, scaleOf(value.key, mode)))
+            .forEach(event => velocities.push(event.velocity));
         }
 
-        // Не «приёмы ради процента», но и не пустота: легато — основной
-        // приём соло, гармоника — фирменный знак классики и джаза,
-        // palm-mute — приём низких нот в металле.
-        expect(counts.legato / counts.notes).toBeGreaterThan(0.035);
-        if (genre === 'Classical') {
-          expect(counts.harmonic / counts.notes).toBeGreaterThan(0.03);
-        }
-        if (genre === 'Metal') {
-          expect(counts.palmMute / counts.notes).toBeGreaterThan(0);
-        }
+        const average = velocities.reduce((sum, velocity) => sum + velocity, 0) / velocities.length;
+        const spread = Math.max(...velocities) - Math.min(...velocities);
+
+        expect(average).toBeGreaterThan(0.2);
+        expect(average).toBeLessThan(1);
+        // Живая игра: динамика плавает, а не стоит на одном уровне.
+        expect(spread).toBeGreaterThan(0.05);
       });
     });
   });

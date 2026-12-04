@@ -146,6 +146,17 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
     return '';
   };
 
+  /**
+   * Объёмная заливка ноты: мягкий блик сверху-слева и лёгкое затемнение
+   * снизу-справа. Цвет ноты при этом не меняется — плоская заливка выглядит
+   * наклейкой, а градиент даёт ощущение ладового шарика.
+   */
+  const noteFill = (base: string): string => [
+    'radial-gradient(circle at 30% 24%, rgba(255,255,255,0.55), rgba(255,255,255,0) 58%)',
+    'radial-gradient(circle at 72% 82%, rgba(0,0,0,0.16), rgba(0,0,0,0) 62%)',
+    base,
+  ].join(', ');
+
   const getFretStyle = (note: string): React.CSSProperties => {
     const targetRole = targetNoteMap?.get(note);
     const isRoot = practiceOpen ? targetRole === 'root' : note === keyNote;
@@ -156,7 +167,7 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
       return {
         ...base,
         borderRadius: targetRole === 'chordTone' ? '4px' : '50%',
-        background: getTargetColor(targetRole),
+        background: noteFill(getTargetColor(targetRole)),
         color: targetRole === 'outside' ? '#fff' : '#101216',
         border: targetRole === 'tension' ? '2px dashed #7b5d10' : targetRole === 'passing' ? '1px solid #48505a' : '1px solid rgba(0,0,0,0.28)',
         boxShadow: targetRole === 'root' ? '0 0 8px rgba(88,166,255,0.6)' : '0 2px 4px rgba(0,0,0,0.35)',
@@ -167,7 +178,7 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
       return {
         ...base,
         borderRadius: '50%',
-        background: isRoot ? 'var(--accent)' : `rgba(255,255,255,${noteAlpha})`,
+        background: noteFill(isRoot ? 'var(--accent)' : `rgba(255,255,255,${noteAlpha})`),
         color: isRoot ? '#000' : '#111216',
         boxShadow: isRoot ? '0 0 8px var(--color-accent-glow), 0 2px 4px rgba(0,0,0,0.5)' : '0 2px 4px rgba(0,0,0,0.4)',
       };
@@ -178,7 +189,7 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
         return {
           ...base,
           borderRadius: '4px',
-          background: 'var(--accent)',
+          background: noteFill('var(--accent)'),
           color: '#000',
           boxShadow: '0 0 8px var(--color-accent-glow)',
         };
@@ -186,7 +197,7 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
       return {
         ...base,
         borderRadius: '4px',
-        background: isMaple ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.32)',
+        background: noteFill(isMaple ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.32)'),
         border: `1px solid ${isMaple ? '#5c4314' : 'rgba(255,255,255,0.4)'}`,
         color: isMaple ? '#5c4314' : 'var(--text-primary)',
       };
@@ -195,7 +206,7 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
     return {
       ...base,
       borderRadius: '50%',
-      background: isRoot ? 'var(--accent)' : `rgba(255,255,255,${noteAlpha})`,
+      background: noteFill(isRoot ? 'var(--accent)' : `rgba(255,255,255,${noteAlpha})`),
       boxShadow: isRoot ? '0 0 8px var(--color-accent-glow)' : 'none',
     };
   };

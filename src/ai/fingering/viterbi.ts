@@ -167,7 +167,6 @@ export function solveFingeringDetailed(
     entries.push({
       source: { ...note, pitch },
       candidates: limitCandidates(candidates, resolved),
-      context: { legato: isLegatoNote(note) },
     });
   });
 
@@ -231,13 +230,4 @@ function limitCandidates(
     .slice(0, maxCandidates)
     .map(item => item.candidate)
     .sort((left, right) => left.fret - right.fret || left.string - right.string);
-}
-
-/** Ноты с техниками легато требуют непрерывного движения по грифу. */
-function isLegatoNote(note: FingeringNote): boolean {
-  return (note.techniques ?? []).some(technique =>
-    technique.type === 'hammer-on'
-    || technique.type === 'pull-off'
-    || technique.type === 'slide'
-    || technique.type === 'legato');
 }

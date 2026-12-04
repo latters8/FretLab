@@ -10,8 +10,12 @@
  *  - `MODE_TONICS`     — качество тоники (какое кольцо круга подсвечивать,
  *                        как подписать тонику, как называется аккорд тоники);
  *  - `getCircleOfFifthsState()` — готовое состояние круга (кольцо, сегмент,
- *                        поворот, подпись) для отрисовки и для тестов.
+ *                        поворот, подпись) для отрисовки и для тестов;
+ *  - `getModeProgression()` — аккорды лада: из явной гармонии или из ступеней
+ *                        гаммы.
  */
+
+import { parseChord } from '../utils/chordMath';
 
 export type Mode =
   | 'major'
@@ -258,6 +262,90 @@ export const getModeHarmony = (keyNote: string, mode: Mode | string): HarmonyCho
     chord: SHARP_NOTES[(rootIndex + step.offset) % 12] + step.suffix,
   }));
 };
+
+/**
+ * Аккорд, собранный из ступеней лада.
+ *
+ * Ступени складываются в терции — получается аккорд, который действительно
+ * принадлежит ладу: в до мажоре третья ступень даёт ми-трезвучие, в до
+ * миноре — большую терцию. Название аккорда выводится из интервалов, а не
+ * гадается: аккорд не может называться «Em7», если в нём большая терция.
+ */
+export function chordFromScaleDegree(
+  scaleNotes: string[],
+  degree: number,
+): { name: string; notes: string[] } {
+  const size = Math.max(3, scaleNotes.length);
+  const root = scaleNotes[degree % size];
+  const notes = [root, scaleNotes[(degree + 2) % size], scaleNotes[(degree + 4) % size]];
+  if (scaleNotes.length >= 7) notes.push(scaleNotes[(degree + 6) % size]);
+
+  const rootIndex = SHARP_NOTES.indexOf(root);
+  const intervals = notes.map(note => {
+    const noteIndex = SHARP_NOTES.indexOf(note);
+    return noteIndex === -1 || rootIndex === -1
+      ? 0
+      : (noteIndex - rootIndex + 12) % 12;
+  });
+
+  return {
+    name: root + (CHORD_SUFFIX_BY_INTERVALS[intervals.join(',')] ?? ''),
+    notes,
+  };
+}
+
+/** Суффикс названия аккорда по интервалам от корня. */
+const CHORD_SUFFIX_BY_INTERVALS: Record<string, string> = {
+  '0,4,7': '',
+  '0,3,7': 'm',
+  '0,3,6': 'dim',
+  '0,4,7,11': 'maj7',
+  '0,3,7,10': 'm7',
+  '0,3,6,10': 'm7b5',
+  '0,4,7,10': '7',
+};
+
+/**
+ * Прогрессия аккордов для лада.
+ *
+ * Если у лада есть явная гармония (блюз, пентатоника, арпеджио) —
+ * берётся она. Семинотные лады считаются из гаммы: I → IV → V → I.
+ */
+export function getModeProgression(
+  keyNote: string,
+  mode: Mode | string,
+  scaleNotes: string[],
+): { name: string; notes: string[] }[] {
+  const harmony = getModeHarmony(keyNote, mode);
+  if (harmony.length > 0) {
+    return harmony.map(item => ({
+      name: item.chord,
+      notes: chordNotesFromName(item.chord),
+    }));
+  }
+
+  const scale = scaleNotes.length >= 5 ? scaleNotes : [];
+  if (scale.length < 3) {
+    const rootIndex = SHARP_NOTES.indexOf(keyNote);
+    const root = rootIndex === -1 ? 'C' : SHARP_NOTES[rootIndex];
+    const triad = [root, SHARP_NOTES[(rootIndex + 4 + 12) % 12], SHARP_NOTES[(rootIndex + 7 + 12) % 12]];
+    return [triad, triad, triad, triad].map(notes => ({ name: root, notes }));
+  }
+
+  return [0, 3, 4, 0].map(degree => chordFromScaleDegree(scale, degree));
+}
+
+/**
+ * Ноты аккорда по названию.
+ *
+ * Используется общий словарь аккордов приложения: `B7` — это B D# F# A,
+ * а не «что-то похожее на B».
+ */
+export function chordNotesFromName(chordName: string): string[] {
+  const parsed = parseChord(chordName);
+  if (!parsed) return [chordName];
+  return [...new Set(parsed.intervals.map(interval => SHARP_NOTES[(parsed.root + interval) % 12]))];
+}
 
 // ============================================================
 // 🎡 КВИНТОВЫЙ КРУГ
