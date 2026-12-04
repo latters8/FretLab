@@ -87,6 +87,8 @@ nav: {
     generating: 'Generating…',
     speed: 'SPEED',
     bars: 'BARS',
+    variation: 'VARIATION',
+    variationHint: 'Variation number: the same number in the solo generator gives the same melody. Press Enter to apply.',
     noPhrase: 'Press GENERATE',
     tips: '💡 Tip:',
     play: '▶ PLAY',

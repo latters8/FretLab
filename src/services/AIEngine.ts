@@ -8,7 +8,8 @@ import {
 import { MELODY_FINGERING_OPTIONS } from '../config/fingering';
 import { MODE_INTERVALS, getModeProgression, type Mode } from '../music/tonic';
 import { getStyleForMode, getStyleRule } from '../music/styleRules';
-import { generateMelodyEvents } from '../music/generators';
+import { generateMelodyEvents, MAX_VARIATION } from '../music/generators';
+import type { ProgressionChord } from '../music/progression';
 
 export type VideoPlatform = 'youtube' | 'rutube' | 'vk';
 
@@ -281,9 +282,12 @@ export const applyFingeringToLickNotes = <T extends LickNote>(notes: T[]): T[] =
  *
  * Каждое нажатие «Заново» должно давать новую музыку, а не ту же самую:
  * сид идёт в ядро генерации, поэтому от него зависит и контур, и ритм.
+ *
+ * Диапазон — тот же, что у номера вариации в соло-генераторе: номер, который
+ * виден в соло-генераторе, должен работать и на главной.
  */
-function createPhraseSeed(): number {
-  return Math.floor(Math.random() * 9999) + 1;
+export function createPhraseSeed(): number {
+  return Math.floor(Math.random() * MAX_VARIATION) + 1;
 }
 
 /**
@@ -310,6 +314,7 @@ export const generateSmartLick = (
   timeSignature: { beats: number; noteValue: number } = { beats: 4, noteValue: 4 },
   seed: number = createPhraseSeed(),
   bars: number = 1,
+  chords?: ProgressionChord[],
 ): Lick => {
   const safeScale = (scaleNotes && scaleNotes.length > 0) ? scaleNotes : ['C', 'D', 'E', 'G', 'A'];
   const safeKey = keyNote || 'C';
@@ -318,7 +323,11 @@ export const generateSmartLick = (
   const beatsPerBar = Math.max(1, Math.min(8, timeSignature?.beats || 4));
   const barCount = Math.max(1, Math.min(4, Math.round(bars) || 1));
 
-  const progression = getModeProgression(safeKey, mode, safeScale).slice(0, barCount);
+  // Аккорды — общий источник с соло-генератором: те же номера вариации дают
+  // ту же гармонию, а значит и ту же мелодию в обоих местах.
+  const progression = (chords && chords.length > 0)
+    ? chords.slice(0, barCount)
+    : getModeProgression(safeKey, mode, safeScale).slice(0, barCount);
   const arrangement: FretLabArrangement = {
     title: `${safeKey} ${mode} Lick`,
     genre,

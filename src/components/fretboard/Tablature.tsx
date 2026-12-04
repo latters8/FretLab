@@ -3,7 +3,9 @@
 import { useState, useEffect, useRef } from 'react';
 import type React from 'react';
 import { useMusic } from '../../context/MusicContext';
-import { generateSmartLick, type Lick } from '../../services/AIEngine';
+import { createPhraseSeed, generateSmartLick, type Lick } from '../../services/AIEngine';
+import { MAX_VARIATION } from '../../music/generators';
+import { buildModeProgression } from '../../music/progression';
 import { generateTips, type Tip } from '../../utils/tipsGenerator';
 import TablatureDisplay from './TablatureDisplay';
 import AnimatedTipBlock from '../tips/AnimatedTipBlock';
@@ -20,7 +22,7 @@ interface TablatureProps {
 
 const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
   const { t } = useTranslation();
-  const { mode, keyNote, getScaleNotes, bpm, timeSignature } = useMusic();
+  const { mode, keyNote, getScaleNotes, getDiatonicChords, bpm, timeSignature } = useMusic();
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [currentLick, setCurrentLick] = useState<Lick | null>(null);
@@ -28,6 +30,23 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
   /** Сколько тактов в фразе: по умолчанию один, взять можно до четырёх. */
   const [phraseBars, setPhraseBars] = useState(1);
+  /**
+   * Номер вариации текущей фразы.
+   *
+   * Это сид генератора: у каждой мелодии он свой. Тот же номер в
+   * соло-генераторе даёт ту же мелодию — поэтому номер виден и его можно
+   * вписать руками.
+   */
+  const [phraseSeed, setPhraseSeed] = useState(() => createPhraseSeed());
+  /**
+   * Номер, введённый игроком.
+   *
+   * Пока он не применён, фраза не меняется: номер применяется один раз —
+   * по Enter или кнопкой «Заново».
+   */
+  const [requestedSeed, setRequestedSeed] = useState<number | null>(null);
+  /** Тема (тональность и лад) последней сборки: смена темы — новый номер. */
+  const themeRef = useRef<string>('');
   const [tips, setTips] = useState<Tip[]>([]);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
@@ -46,20 +65,49 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
   const startTimeRef = useRef<number>(0);
 
 
-  useEffect(() => {
+  /**
+   * Собрать фразу по номеру вариации.
+   *
+   * Аккорды берутся из общего с соло-генератором источника, поэтому один и тот
+   * же номер вариации даёт в обоих местах одну и ту же мелодию.
+   */
+  const buildPhrase = (seed: number): Lick => {
     const scale = getScaleNotes();
     const safeScale = scale && scale.length > 0 ? scale : ['C', 'D', 'E', 'G', 'A'];
     const safeKey = keyNote || 'C';
     const safeMode = mode || 'major';
-    
-    const newLick = generateSmartLick(
-      safeScale, safeKey, safeMode, bpm || 120, timeSignature || { beats: 4, noteValue: 4 },
-      undefined, phraseBars
+    const { progression } = buildModeProgression({
+      keyNote: safeKey,
+      mode: safeMode,
+      diatonicChords: getDiatonicChords(),
+      scaleNotes: safeScale,
+      seed,
+    });
+
+    return generateSmartLick(
+      safeScale, safeKey, safeMode, bpm || 120,
+      timeSignature || { beats: 4, noteValue: 4 }, seed, phraseBars, progression,
     );
+  };
+
+  useEffect(() => {
+    const theme = `${keyNote}|${mode}`;
+    // Смена темы — новая фраза и новый номер: в другой тональности старая
+    // не звучит. Всё остальное (темп, длина) — та же фраза, тот же номер.
+    const themeChanged = theme !== themeRef.current;
+    themeRef.current = theme;
+
+    const seed = themeChanged ? createPhraseSeed() : phraseSeed;
+    if (themeChanged) {
+      setPhraseSeed(seed);
+      setRequestedSeed(null);
+    }
+
+    const newLick = buildPhrase(seed);
     setCurrentLick(newLick);
-    
+
     try {
-      setTips(generateTips(newLick, safeKey, safeMode, ['I', 'IV', 'V', 'I'], bpm || 120));
+      setTips(generateTips(newLick, keyNote || 'C', mode || 'major', ['I', 'IV', 'V', 'I'], bpm || 120));
     } catch (e) {}
     stopPlayback();
   }, [keyNote, mode, bpm, timeSignature, getScaleNotes, phraseBars]);
@@ -96,14 +144,13 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
     if (isPlayingAudio) stopPlayback();
 
     setIsGenerating(true);
-    const scale = getScaleNotes();
-    const safeScale = scale && scale.length > 0 ? scale : ['C', 'D', 'E', 'G', 'A'];
+    // Введённый номер применяется один раз; дальше — снова случайный.
+    const seed = requestedSeed ?? createPhraseSeed();
+    setPhraseSeed(seed);
+    setRequestedSeed(null);
 
     setTimeout(() => {
-      const newLick = generateSmartLick(
-        safeScale, keyNote || 'C', mode || 'major', bpm || 120,
-        timeSignature || { beats: 4, noteValue: 4 }, undefined, phraseBars
-      );
+      const newLick = buildPhrase(seed);
       setCurrentLick(newLick);
       try {
         setTips(generateTips(newLick, keyNote || 'C', mode || 'major', ['I', 'IV', 'V', 'I'], bpm || 120));
@@ -222,6 +269,30 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
             >
               {[1, 2, 3, 4].map(count => <option key={count} value={count}>{count}</option>)}
             </select>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 800 }}>{t.tablature.variation}</span>
+            <input
+              className="fl-input"
+              type="number"
+              min="1"
+              max={MAX_VARIATION}
+              value={requestedSeed ?? phraseSeed}
+              onChange={event => {
+                const value = Math.max(1, Math.min(MAX_VARIATION, Number(event.target.value) || 1));
+                setRequestedSeed(value);
+              }}
+              onKeyDown={event => {
+                // Enter — применить введённый номер: сразу новая мелодия.
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                handleGenerate();
+              }}
+              aria-label={t.tablature.variation}
+              title={t.tablature.variationHint}
+              style={{ width: '104px', minWidth: '104px', borderRadius: '6px' }}
+            />
           </div>
 
           {!effectiveCompact && (

@@ -27,14 +27,14 @@ import {
 } from '../../utils/browserMidi';
 import type { DrumBeatEvent, FretLabArrangement, FretLabGenre } from '../../types/song';
 import {
-  generateProgressionIndices,
   getGenreNames,
+  MAX_VARIATION,
   type MelodyRhythm,
 } from '../../music/generators';
-import { getStyleRule } from '../../music/styleRules';
-import { getModeHarmony, getModeTonic, getTonicChordName } from '../../music/tonic';
+import { getStyleForMode, getStyleRule } from '../../music/styleRules';
+import { buildModeProgression, chordNotesForName } from '../../music/progression';
+import { getTonicChordName } from '../../music/tonic';
 import { generateArrangement, regenerateBar, regeneratePhrase } from '../../engines/ArrangementCoordinator';
-import { parseChord } from '../../utils/chordMath';
 import { isFretLabEasterEggSequence, notifyChordSelected, showSoloEasterEgg } from '../../utils/easterEggs';
 
 const ALL_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -47,14 +47,6 @@ function createVariationSeed(previousSeed?: number): number {
   const seed = Math.floor(Math.random() * MAX_VARIATION) + 1;
   return seed === previousSeed ? (seed % MAX_VARIATION) + 1 : seed;
 }
-
-/**
- * Предел номера вариации.
- *
- * Номер — это сид генератора, и мелодий на каждый сид приходится своя.
- * Предел в 999 был тесен: вариаций больше, чем мог вызвать игрок.
- */
-const MAX_VARIATION = 999999;
 
 function createArrangementDrumPattern(
   events: DrumBeatEvent[],
@@ -198,71 +190,17 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   const playheadAnimRef = useRef<number>(0);
   const startTimeRef = useRef<number>(0);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * Игрок выбрал жанр руками.
+   *
+   * Пока жанр не трогали, он следует за ладом — тогда фраза одного лада на
+   * главной и здесь звучит одинаково. Но стоит выбрать жанр самому — и смена
+   * лада больше не переписывает его: настроенные паттерны должны остаться.
+   */
+  const genrePinnedRef = useRef(false);
 
-  const getChordNotesLocal = (chordName: string, key: string): string[] => {
-    const parsed = parseChord(chordName);
-    if (parsed) {
-      return [...new Set(parsed.intervals.map(interval => ALL_NOTES[(parsed.root + interval) % 12]))];
-    }
-
-    let normalizedName = chordName;
-    if (chordName.includes('mm')) {
-      normalizedName = chordName.replace(/mm/g, 'm');
-    }
-    
-    const rootMatch = normalizedName.match(/^[A-G][b#]?/);
-    const root = rootMatch ? rootMatch[0] : key;
-    const quality = normalizedName.substring(root.length);
-    
-    const map: Record<string, string> = { 'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#' };
-    const normalizedRoot = map[root] || root;
-    const rootIdx = ALL_NOTES.indexOf(normalizedRoot);
-    
-    if (rootIdx === -1) {
-      const idx = ALL_NOTES.indexOf(key);
-      return [key, ALL_NOTES[(idx + 4) % 12], ALL_NOTES[(idx + 7) % 12]];
-    }
-
-    let intervals: number[] = [0, 4, 7];
-    
-    if (quality === '' || quality === 'M' || quality === 'maj' || quality === 'maj7' || quality === 'M7') {
-      intervals = [0, 4, 7, 11];
-    } else if (quality === 'm' || quality === 'min' || quality === 'm7' || quality === 'min7') {
-      intervals = [0, 3, 7, 10];
-    } else if (quality === '7' || quality === 'dom7') {
-      intervals = [0, 4, 7, 10];
-    } else if (quality === 'maj9') {
-      intervals = [0, 4, 7, 11, 14];
-    } else if (quality === 'm9') {
-      intervals = [0, 3, 7, 10, 14];
-    } else if (quality === '9') {
-      intervals = [0, 4, 7, 10, 14];
-    } else if (quality === 'm7b5' || quality === 'ø') {
-      intervals = [0, 3, 6, 10];
-    } else if (quality === 'dim' || quality === 'o') {
-      intervals = [0, 3, 6];
-    } else if (quality === 'dim7' || quality === 'o7') {
-      intervals = [0, 3, 6, 9];
-    } else if (quality === 'aug' || quality === '+') {
-      intervals = [0, 4, 8];
-    } else if (quality === '7#9') {
-      intervals = [0, 4, 7, 10, 15];
-    } else if (quality === '7b9') {
-      intervals = [0, 4, 7, 10, 13];
-    } else if (quality === 'sus4') {
-      intervals = [0, 5, 7];
-    } else if (quality === 'sus2') {
-      intervals = [0, 2, 7];
-    } else if (quality === '6') {
-      intervals = [0, 4, 7, 9];
-    } else if (quality === 'm6') {
-      intervals = [0, 3, 7, 9];
-    } else {
-      intervals = [0, 4, 7];
-    }
-
-    return intervals.map(i => ALL_NOTES[(rootIdx + i) % 12]);
-  };
+  const getChordNotesLocal = (chordName: string, key: string): string[] =>
+    chordNotesForName(chordName, key);
 
   // ============================================
   // 📊 НОВАЯ ФУНКЦИЯ - ПОЛУЧЕНИЕ НОТ ДЛЯ ТАКТА
@@ -280,122 +218,22 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   // ============================================
   // ГЕНЕРАЦИЯ ПРОГРЕССИИ С ПОДДЕРЖКОЙ АРПЕДЖИО
   // ============================================
-  const generateProgression = (seed = variationSeed) => {
-    const chords = getDiatonicChords();
+  const generateProgression = (seed = variationSeed, genreOverride?: FretLabGenre) => {
+    // Сборка прогрессии — общая с главной страницей (src/music/progression.ts).
+    // Один источник: один номер вариации даёт один и тот же аккордный ряд и
+    // на главной, и здесь.
+    const { progression: newProg, source } = buildModeProgression({
+      keyNote: keyNote || 'C',
+      mode,
+      diatonicChords: getDiatonicChords(),
+      scaleNotes: getScaleNotes(),
+      seed,
+    });
 
-    // 🔥 Fallback: для arpeggio/altered/pentatonic/blues getDiatonicChords() может вернуть [] (scale.length < 7)
-    const isShortScaleMode = [
-      'maj7_arp', 'min7_arp', 'dom7_arp', 'dom9_arp',
-      'altered', 'pentatonic', 'blues',
-    ].includes(mode);
-
-    const root = keyNote || 'C';
-
-    // Рекомендуемая гармония лада — тот же набор, что показывает панель
-    // «Диатоническая гармония» (для блюза: E7 → A7 → B7).
-    const harmony = getModeHarmony(root, mode);
-    const isArpeggioMode = ['maj7_arp', 'min7_arp', 'dom7_arp', 'dom9_arp'].includes(mode);
-    const useHarmony = harmony.length > 0 && !isArpeggioMode;
-
-    const harmonyChords = harmony.map(h => ({
-      baseRoman: h.roman,
-      triad: h.chord,
-      seventhChord: h.chord,
-      ninthChord: h.chord,
-      eleventhChord: h.chord,
-    }));
-
-    setDiatonicChords(useHarmony ? harmonyChords : chords);
-
-    const fallbackTriadRoots: string[] = (() => {
-      const scaleNotes = getScaleNotes();
-      const scaleRoot = scaleNotes.length > 0 ? scaleNotes : ['C','D','E','G','A'];
-      // Гарантируем 4 аккорда для любого количества нот в гамме
-      const result: string[] = [];
-      const indices = [0, 1, 2, 3];
-      for (const idx of indices) {
-        const safeIdx = idx % scaleRoot.length;
-        result.push(scaleRoot[safeIdx]);
-      }
-      return result;
-    })();
-
-    const effectiveChords = useHarmony
-      ? harmonyChords
-      : (chords.length > 0
-        ? chords
-        : (isShortScaleMode ? fallbackTriadRoots.map((r, i) => ({ baseRoman: String(i), triad: r + '', seventhChord: r + '', ninthChord: r + '', eleventhChord: r + '' })) : []));
-
-    // 🔥 FIX: Даже если effectiveChords пустой — создаём фоллбэк на основе keyNote
-    if (effectiveChords.length === 0) {
-      const rootNote = keyNote || 'C';
-      const rootIdx = ALL_NOTES.indexOf(rootNote);
-      const triadNotes = rootIdx !== -1 
-        ? [ALL_NOTES[rootIdx], ALL_NOTES[(rootIdx + 4) % 12], ALL_NOTES[(rootIdx + 7) % 12]]
-        : [rootNote];
-      
-      const fallback = [
-        { name: rootNote, notes: triadNotes },
-        { name: rootNote, notes: triadNotes },
-        { name: rootNote, notes: triadNotes },
-        { name: rootNote, notes: triadNotes },
-      ];
-      setProgression(fallback);
-      stopPlayback();
-      executeGeneration(fallback, seed);
-      return;
-    }
-
-    if (effectiveChords.length > 0) {
-      
-      // Тип аккорда тоники и его суффикс берём из общего источника
-      // (src/music/tonic.ts) — так квинтовый круг, диатоника и генератор
-      // показывают одну и ту же тонику.
-      const tonic = getModeTonic(mode);
-      const chordSuffix = tonic.chordSuffix;
-      const useChordType = tonic.chordType;
-      
-      const getChordName = (chord: any, index: number): string => {
-        // Для ладов с явной гармонией (блюз, пентатоника, altered) название
-        // аккорда уже готово — берём его как есть.
-        if (useHarmony) return chord?.triad || root;
-
-        const rootNote = chord?.triad?.replace(/[^A-G#b]/g, '') || root;
-        
-        if (useChordType === 'altered') {
-          if (index === 2) {
-            return rootNote + '7#9';
-          }
-          return rootNote + '7';
-        }
-        
-        if (useChordType === 'triad') {
-          return chord?.triad || root;
-        }
-        
-        if (useChordType === 'seventh' || useChordType === 'ninth') {
-          return rootNote + chordSuffix;
-        }
-        
-        return chord?.triad || root;
-      };
-      
-      const chordIndexes = generateProgressionIndices(seed, effectiveChords.length, mode);
-      
-      const newProg = chordIndexes.map((idx, pos) => {
-        const chord = effectiveChords[idx % effectiveChords.length];
-        const name = getChordName(chord, pos);
-        
-        return {
-          name: name,
-          notes: getChordNotesLocal(name, root)
-        };
-      });
-      
-      setProgression(newProg);
-      stopPlayback();
-      executeGeneration(newProg, seed);
-    }
+    setDiatonicChords(source);
+    setProgression(newProg);
+    stopPlayback();
+    executeGeneration(newProg, seed, genreOverride);
   };
 
   useEffect(() => {
@@ -405,7 +243,23 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     const seed = createVariationSeed(variationSeed);
     setVariationSeed(seed);
     setRequestedSeed(null);
-    generateProgression(seed);
+    // Жанр следует за ладом — но только пока игрок не выбрал жанр сам.
+    //
+    // На главной лад задаёт характер игры: блюзовый лад играется по-блюзовому,
+    // лидийский — по-джазовому. Соло-генератор берёт тот же стиль по тому же
+    // правилу, иначе одна и та же тема звучала бы в двух местах по-разному.
+    //
+    // Если жанр выбран руками, лад его не переписывает: иначе смена лада
+    // ломала бы настроенные паттерны. В генерацию жанр идёт напрямую —
+    // setGenre обновит состояние только после отрисовки, а музыка должна
+    // строиться сразу по новому стилю.
+    const modeGenre = getStyleForMode(mode);
+    if (genrePinnedRef.current) {
+      generateProgression(seed);
+    } else {
+      setGenre(modeGenre);
+      generateProgression(seed, modeGenre);
+    }
   }, [keyNote, mode]);
 
   // ============================================
@@ -1155,6 +1009,8 @@ const totalBars = progression.length || 4;
               onChange={event => {
                 const nextGenre = event.target.value as FretLabGenre;
                 setGenre(nextGenre);
+                // Жанр выбран руками — смена лада его больше не переписывает.
+                genrePinnedRef.current = true;
                 if (progression.length > 0) {
                   const seed = createVariationSeed(variationSeed);
                   setVariationSeed(seed);
