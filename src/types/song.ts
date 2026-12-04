@@ -67,6 +67,8 @@ export interface MelodyBeatEvent extends MusicBeatEvent {
   techniques?: GuitarTechnique[];
   accent?: boolean;
   duration?: string;
+  /** Позиция левой руки (лад) — заполняется фингеринг-солвером. */
+  position?: number;
 }
 
 export interface BassBeatEvent extends MusicBeatEvent {

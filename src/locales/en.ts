@@ -143,6 +143,7 @@ nav: {
     mutateCurrent: 'Mutate current pattern',
     generateFivePick: 'Generate 5 patterns and pick one',
     restorePattern: 'Restore pattern',
+    fingeringWarning: '⚠️ Some notes were outside the guitar range and were skipped. The remaining fingering was optimized automatically.',
   },
   circleOfFifths: {
     title: 'Circle of Fifths',
