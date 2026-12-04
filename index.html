@@ -94,10 +94,151 @@
     </script>
     <!-- /Yandex.Metrika counter -->
     <title>FretLab — интерактивная гитарная платформа с AI | Онлайн-тренажёр для гитаристов</title>
+
+    <!-- ===== СТИЛИ ДЛЯ COOKIE-БАННЕРА И ПОЛИТИКИ (Ретро-тема) ===== -->
+    <style>
+      body {
+        margin: 0;
+        background-color: #000; /* Базовый фон до загрузки React */
+      }
+      /* Cookie Banner */
+      .fl-cookie-banner {
+        position: fixed; bottom: 0; left: 0; right: 0; z-index: 99999;
+        background-color: #111; border-top: 2px solid #333;
+        padding: 20px; font-family: 'VT323', monospace; color: #fff;
+        display: flex; justify-content: center;
+        box-shadow: 0 -5px 20px rgba(0,0,0,0.8);
+      }
+      .fl-cookie-banner[hidden] { display: none; }
+      .fl-cookie-content {
+        max-width: 1000px; width: 100%; display: flex; flex-wrap: wrap;
+        align-items: center; justify-content: space-between; gap: 20px;
+        font-size: 20px; line-height: 1.4;
+      }
+      .fl-cookie-content a {
+        color: #4ade80; text-decoration: underline; cursor: pointer;
+      }
+      .fl-btn {
+        font-family: 'Press Start 2P', monospace; font-size: 10px;
+        background-color: #4ade80; color: #000; border: none;
+        padding: 12px 20px; cursor: pointer; text-transform: uppercase;
+        transition: transform 0.1s;
+      }
+      .fl-btn:hover { transform: scale(1.05); background-color: #22c55e; }
+      .fl-btn:active { transform: scale(0.95); }
+
+      /* Privacy Modal */
+      .fl-privacy-modal {
+        background: transparent; border: none; padding: 20px;
+        width: 100%; max-width: 800px; z-index: 100000;
+      }
+      .fl-privacy-modal::backdrop {
+        background: rgba(0,0,0,0.85); backdrop-filter: blur(4px);
+      }
+      .fl-privacy-inner {
+        background: #111; border: 2px solid #333;
+        padding: 30px; color: #fff; max-height: 80vh; overflow-y: auto;
+        font-family: 'VT323', monospace; font-size: 18px; line-height: 1.5;
+      }
+      .fl-privacy-inner h2 {
+        font-family: 'Press Start 2P', monospace; font-size: 16px;
+        color: #4ade80; margin-top: 0; margin-bottom: 20px; line-height: 1.4;
+      }
+      .fl-privacy-inner h3 {
+        color: #a78bfa; font-size: 22px; margin-top: 25px; margin-bottom: 10px;
+      }
+      .fl-privacy-inner p { margin-bottom: 15px; color: #ccc; }
+      .fl-privacy-inner .fl-close-btn { margin-top: 30px; width: 100%; }
+    </style>
   </head>
   <body>
     <noscript><img src="https://mc.yandex.ru/watch/111004844" style="position:absolute; left:-9999px;" alt="" /></noscript>
     <div id="root"></div>
+
+    <!-- ===== COOKIE БАННЕР ===== -->
+    <div id="fl-cookie-banner" class="fl-cookie-banner" hidden>
+      <div class="fl-cookie-content">
+        <span>Мы используем файлы cookie и Яндекс.Метрику для анализа посещаемости. / We use cookies and Yandex.Metrika to analyze traffic.</span>
+        <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
+          <a onclick="document.getElementById('fl-privacy-modal').showModal()">Политика / Privacy Policy</a>
+          <button id="fl-accept-cookies" class="fl-btn">Принять / Accept</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== МОДАЛЬНОЕ ОКНО ПОЛИТИКИ (RU + EN) ===== -->
+    <dialog id="fl-privacy-modal" class="fl-privacy-modal">
+      <div class="fl-privacy-inner">
+        <h2>Политика конфиденциальности / Privacy Policy</h2>
+        
+        <!-- Русский текст -->
+        <div>
+          <h3>[RU] Какие данные собираются</h3>
+          <p>Сайт FretLab использует сервис веб-аналитики Яндекс.Метрика. С его помощью собираются обезличенные данные: IP-адрес, файлы cookie, информация о браузере и устройстве, а также действия на Сайте (клики, перемещение по страницам).</p>
+          <h3>[RU] Цели сбора данных</h3>
+          <p>Данные собираются исключительно для анализа посещаемости и улучшения работы Сайта. Сайт не собирает имена, адреса электронной почты или иные персональные данные, позволяющие напрямую идентифицировать личность.</p>
+          <h3>[RU] Согласие и отказ</h3>
+          <p>Скрипты аналитики загружаются только после того, как вы нажали кнопку «Принять» в баннере. Вы можете отключить сбор данных, очистив файлы cookie в настройках браузера или используя режим инкогнито.</p>
+        </div>
+
+        <hr style="border-color: #333; margin: 30px 0;">
+
+        <!-- Английский текст -->
+        <div>
+          <h3>[EN] What data is collected</h3>
+          <p>The FretLab website uses the Yandex.Metrika web analytics service. With its help, anonymized data is collected: IP address, cookies, information about the browser and device, as well as actions on the Site (clicks, page navigation).</p>
+          <h3>[EN] Purposes of data collection</h3>
+          <p>Data is collected solely for analyzing traffic and improving the operation of the Site. The Site does not collect names, email addresses, or other personal data that allows direct identification of a person.</p>
+          <h3>[EN] Consent and Opt-out</h3>
+          <p>Analytics scripts are loaded only after you click the "Accept" button in the banner. You can disable data collection by clearing cookies in your browser settings or using incognito mode.</p>
+        </div>
+
+        <button class="fl-btn fl-close-btn" onclick="document.getElementById('fl-privacy-modal').close()">Закрыть / Close</button>
+      </div>
+    </dialog>
+
+    <!-- ===== СКРИПТЫ ===== -->
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // --- Инициализация Яндекс.Метрики ---
+      function initMetrika() {
+        (function(m,e,t,r,i,k,a){
+            m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+            m[i].l=1*new Date();
+            for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+            k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+        })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=111004844', 'ym');
+
+        ym(111004844, 'init', {
+            ssr:true, 
+            webvisor:true, 
+            clickmap:true, 
+            ecommerce:"dataLayer", 
+            referrer: document.referrer, 
+            url: location.href, 
+            accurateTrackBounce:true, 
+            trackLinks:true
+        });
+      }
+
+      // --- Логика cookie-баннера ---
+      document.addEventListener("DOMContentLoaded", () => {
+        const banner = document.getElementById("fl-cookie-banner");
+        const acceptBtn = document.getElementById("fl-accept-cookies");
+        const consent = localStorage.getItem("fl_cookieConsent");
+
+        if (!consent) {
+          banner.hidden = false;
+        } else {
+          initMetrika();
+        }
+
+        acceptBtn.addEventListener("click", () => {
+          localStorage.setItem("fl_cookieConsent", "true");
+          banner.hidden = true;
+          initMetrika();
+        });
+      });
+    </script>
   </body>
 </html>
