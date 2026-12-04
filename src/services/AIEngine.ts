@@ -297,7 +297,9 @@ function createPhraseSeed(): number {
  * Так фраза на грифе и фраза в соло-генераторе звучат одинаково — это
  * один генератор, а не два похожих.
  *
- * Фраза короткая — один такт: это «идея» для разбора, а не целый соло.
+ * Фраза короткая: по умолчанию **один такт** — это «идея» для разбора, а не
+ * целое соло. Взять можно и больше — до четырёх тактов, это те же первые
+ * такты мелодии, что и в соло-генераторе.
  * Сид по умолчанию случайный, поэтому «Заново» всегда даёт новую фразу.
  */
 export const generateSmartLick = (
@@ -307,15 +309,16 @@ export const generateSmartLick = (
   bpm: number = 120,
   timeSignature: { beats: number; noteValue: number } = { beats: 4, noteValue: 4 },
   seed: number = createPhraseSeed(),
+  bars: number = 1,
 ): Lick => {
   const safeScale = (scaleNotes && scaleNotes.length > 0) ? scaleNotes : ['C', 'D', 'E', 'G', 'A'];
   const safeKey = keyNote || 'C';
   const genre = getStyleForMode(mode);
   const style = getStyleRule(genre);
   const beatsPerBar = Math.max(1, Math.min(8, timeSignature?.beats || 4));
-  const bars = 1;
+  const barCount = Math.max(1, Math.min(4, Math.round(bars) || 1));
 
-  const progression = getModeProgression(safeKey, mode, safeScale).slice(0, bars);
+  const progression = getModeProgression(safeKey, mode, safeScale).slice(0, barCount);
   const arrangement: FretLabArrangement = {
     title: `${safeKey} ${mode} Lick`,
     genre,
@@ -323,9 +326,9 @@ export const generateSmartLick = (
     mode,
     bpm,
     timeSignature: { beats: beatsPerBar, noteValue: timeSignature?.noteValue ?? 4 },
-    bars,
+    bars: barCount,
     seed,
-    sections: [{ name: 'Verse', startBar: 0, bars }],
+    sections: [{ name: 'Verse', startBar: 0, bars: barCount }],
     chords: progression.map((chord, index) => ({
       track: 'chords' as const,
       chord: chord.name,

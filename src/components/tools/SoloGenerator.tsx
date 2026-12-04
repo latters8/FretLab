@@ -22,10 +22,8 @@ import {
 } from '../../utils/drumPatterns';
 import {
   downloadMidiFile,
-  exportBassToMidi,
-  exportChordsToMidi,
-  exportDrumsToMidi,
-  exportSoloToMidi,
+  exportArrangementToMidi,
+  type MidiTrackName,
 } from '../../utils/browserMidi';
 import type { DrumBeatEvent, FretLabArrangement, FretLabGenre } from '../../types/song';
 import {
@@ -46,9 +44,17 @@ function matchesEasterEggChordSequence(data: SyncSoloData): boolean {
 }
 
 function createVariationSeed(previousSeed?: number): number {
-  const seed = Math.floor(Math.random() * 999) + 1;
-  return seed === previousSeed ? (seed % 999) + 1 : seed;
+  const seed = Math.floor(Math.random() * MAX_VARIATION) + 1;
+  return seed === previousSeed ? (seed % MAX_VARIATION) + 1 : seed;
 }
+
+/**
+ * Предел номера вариации.
+ *
+ * Номер — это сид генератора, и мелодий на каждый сид приходится своя.
+ * Предел в 999 был тесен: вариаций больше, чем мог вызвать игрок.
+ */
+const MAX_VARIATION = 999999;
 
 function createArrangementDrumPattern(
   events: DrumBeatEvent[],
@@ -162,6 +168,20 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   const [bassNotes, setBassNotes] = useState<{ note: string; time: number; duration: number }[]>([]);
   const [genre, setGenre] = useState<FretLabGenre>('Rock');
   const [variationSeed, setVariationSeed] = useState(createVariationSeed);
+  /**
+   * Номер вариации, введённый игроком.
+   *
+   * Пока он не введён, каждая генерация бросает новый случайный номер. Введённый
+   * номер применяется один раз — следующей генерацией, по кнопке или по Enter.
+   */
+  const [requestedSeed, setRequestedSeed] = useState<number | null>(null);
+  /** Дорожки, которые попадут в MIDI-файл. */
+  const [exportTracks, setExportTracks] = useState<Record<MidiTrackName, boolean>>({
+    melody: true,
+    chords: true,
+    bass: true,
+    drums: true,
+  });
   const [melodyRhythm, setMelodyRhythm] = useState<MelodyRhythm>('random');
   const [guitarSoundMode, setGuitarSoundMode] = useState<GuitarSoundMode>(() =>
     localStorage.getItem('fretlab_guitar_sound_mode') === 'synth' ? 'synth' : 'samples',
@@ -379,8 +399,12 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   };
 
   useEffect(() => {
-    const seed = variationSeed;
-    setVariationSeed(createVariationSeed(seed));
+    // Тональность или лад поменялись — берём новый номер вариации. Показанный
+    // номер должен совпадать с той музыкой, что звучит, поэтому генерируем
+    // именно тем сидом, который показываем.
+    const seed = createVariationSeed(variationSeed);
+    setVariationSeed(seed);
+    setRequestedSeed(null);
     generateProgression(seed);
   }, [keyNote, mode]);
 
@@ -823,8 +847,10 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   };
 
   const handleGenerateClick = () => {
-    const seed = createVariationSeed(variationSeed);
+    // Введённый номер вариации применяется один раз; дальше — снова случайный.
+    const seed = requestedSeed ?? createVariationSeed(variationSeed);
     setVariationSeed(seed);
+    setRequestedSeed(null);
     stopPlayback();
     generateProgression(seed);
   };
@@ -1027,45 +1053,36 @@ const togglePlayBtn = async (e: React.MouseEvent) => {
     }
   };
 
-  const exportTrack = (track: 'melody' | 'chords' | 'bass' | 'drums') => {
+  /**
+   * Скачивание аранжировки в MIDI.
+   *
+   * В файле выбранные дорожки идут отдельными треками — так его и понимает
+   * DAW: можно открыть и разложить по дорожкам, а можно взять только бас.
+   */
+  const downloadArrangement = () => {
     if (!soloData) return;
 
-    if (track === 'melody') {
-      downloadMidiFile(
-        exportSoloToMidi(soloData as any, keyNote, bpm),
-        `fretlab-${genre.toLowerCase().replace(/\s+/g, '-')}-melody`,
-      );
-      return;
-    }
-    if (track === 'chords') {
-      downloadMidiFile(
-        exportChordsToMidi(soloData as any, bpm),
-        `fretlab-${genre.toLowerCase().replace(/\s+/g, '-')}-chords`,
-      );
-      return;
-    }
-    if (track === 'bass' && arrangement) {
-      downloadMidiFile(
-        exportBassToMidi(arrangement.bass.map(event => ({
-          pitch: event.pitch,
-          beatStart: event.beatStart,
-          durationBeats: event.durationBeats,
-          velocity: event.velocity,
-        })), bpm),
-        `fretlab-${genre.toLowerCase().replace(/\s+/g, '-')}-bass`,
-      );
-      return;
-    }
-    if (track === 'drums' && arrangement) {
-      downloadMidiFile(
-        exportDrumsToMidi(arrangement.drums.map(event => ({
-          hit: event.hit,
-          beatStart: event.beatStart,
-          velocity: event.velocity,
-        })), bpm),
-        `fretlab-${genre.toLowerCase().replace(/\s+/g, '-')}-drums`,
-      );
-    }
+    downloadMidiFile(
+      exportArrangementToMidi(
+        soloData as any,
+        {
+          bass: (arrangement?.bass ?? []).map(event => ({
+            pitch: event.pitch,
+            beatStart: event.beatStart,
+            durationBeats: event.durationBeats,
+            velocity: event.velocity,
+          })),
+          drums: (arrangement?.drums ?? []).map(event => ({
+            hit: event.hit,
+            beatStart: event.beatStart,
+            velocity: event.velocity,
+          })),
+        },
+        exportTracks,
+        bpm,
+      ),
+      `fretlab-${genre.toLowerCase().replace(/\s+/g, '-')}-${variationSeed}`,
+    );
   };
 
   const SVG_WIDTH = trackWidth;
@@ -1191,6 +1208,30 @@ const totalBars = progression.length || 4;
               <option value="long">{t.soloGenerator.rhythmLong}</option>
             </select>
           </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>
+            VARIATION
+            <input
+              className="fl-input"
+              type="number"
+              min="1"
+              max={MAX_VARIATION}
+              value={variationSeed}
+              onChange={event => {
+                const value = Math.max(1, Math.min(MAX_VARIATION, Number(event.target.value) || 1));
+                setVariationSeed(value);
+                setRequestedSeed(value);
+              }}
+              onKeyDown={event => {
+                // Enter — применить введённый номер: сразу новая мелодия.
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                handleGenerateClick();
+              }}
+              aria-label="Arrangement variation seed"
+              title={t.soloGenerator.variationHint}
+              style={{ width: '104px', minWidth: '104px', borderRadius: '6px' }}
+            />
+          </label>
           <select value={keyNote} onChange={e => setKeyNote(e.target.value)} style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: '6px', fontWeight: 700 }}>
             {ALL_NOTES.map(n => <option key={n} value={n}>{n}</option>)}
           </select>
@@ -1268,27 +1309,42 @@ const totalBars = progression.length || 4;
                 position: 'absolute',
                 right: 0,
                 top: '48px',
-                width: '180px',
+                width: '220px',
                 zIndex: 'var(--z-dropdown)',
                 display: 'grid',
-                gap: '6px',
-                padding: '8px',
+                gap: '8px',
+                padding: '10px',
                 border: '1px solid var(--border-color)',
                 borderRadius: '8px',
                 background: 'var(--bg-panel)',
                 boxShadow: 'var(--shadow-lg)',
               }}>
+                <div style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  {t.soloGenerator.exportTracks}
+                </div>
                 {(['melody', 'chords', 'bass', 'drums'] as const).map(track => (
-                  <Button
+                  <label
                     key={track}
-                    variant="ghost"
-                    size="sm"
-                    fullWidth
-                    onClick={() => exportTrack(track)}
+                    style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-primary)', cursor: 'pointer' }}
                   >
-                    {track.charAt(0).toUpperCase() + track.slice(1)}
-                  </Button>
+                    <input
+                      type="checkbox"
+                      checked={exportTracks[track]}
+                      onChange={event => setExportTracks(current => ({ ...current, [track]: event.target.checked }))}
+                      style={{ accentColor: 'var(--accent)', cursor: 'pointer' }}
+                    />
+                    {t.soloGenerator[`track_${track}` as 'track_melody']}
+                  </label>
                 ))}
+                <Button
+                  variant="primary"
+                  size="sm"
+                  fullWidth
+                  onClick={downloadArrangement}
+                  disabled={!Object.values(exportTracks).some(Boolean)}
+                >
+                  {t.soloGenerator.exportDownload}
+                </Button>
               </div>
             </details>
           )}

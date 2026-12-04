@@ -11,10 +11,8 @@ import { getStyleRule } from './styleRules';
 import { generateSynchronizedSolo } from '../services/AIEngine';
 import type { FretLabArrangement } from '../types/song';
 import {
-  exportBassToMidi,
-  exportChordsToMidi,
-  exportDrumsToMidi,
-  exportSoloToMidi,
+  exportArrangementToMidi,
+  type MidiExportData,
 } from '../utils/browserMidi';
 import { generateArrangement, regenerateBar } from '../engines/ArrangementCoordinator';
 import { getSafeNotes } from '../engines/HarmonyEngine';
@@ -480,31 +478,62 @@ describe('PhraseEchoEngine', () => {
 });
 
 describe('Browser MIDI exports', () => {
-  it('creates non-empty separate melody, chord, bass, and drum MIDI files', () => {
-    const solo = {
+  it('creates a multi-track MIDI file with the chosen tracks', () => {
+    const solo: MidiExportData = {
+      bars: 1,
+      totalBeats: 4,
+      chords: [{ name: 'Em', notes: ['E', 'G', 'B'], beatStart: 0, durationBeats: 4 }],
+      notes: [{ fret: 12, string: 5, beatStart: 0, beatDuration: 1, velocity: 0.8 }],
+    };
+    const parts = {
+      bass: [{ pitch: 'E1', beatStart: 0, durationBeats: 2 }],
+      drums: [{ hit: 'kick' as const, beatStart: 0, velocity: 0.9 }],
+    };
+
+    const file = exportArrangementToMidi(
+      solo,
+      parts,
+      { melody: true, chords: true, bass: true, drums: true },
+      120,
+    );
+
+    expect(file.length).toBeGreaterThan(20);
+    expect(String.fromCharCode(...file.slice(0, 4))).toBe('MThd');
+    // Формат 1: выбранные дорожки плюс дорожка темпа.
+    expect((file[10] << 8) | file[11]).toBe(5);
+
+    const text = String.fromCharCode(...file);
+    expect(text).toContain('Melody');
+    expect(text).toContain('Chords');
+    expect(text).toContain('Bass');
+    expect(text).toContain('Drums');
+  });
+
+  it('exports only the tracks that were chosen', () => {
+    const solo: MidiExportData = {
       bars: 1,
       totalBeats: 4,
       chords: [{ name: 'Em', notes: ['E', 'G', 'B'], beatStart: 0, durationBeats: 4 }],
       notes: [{ fret: 12, string: 5, beatStart: 0, beatDuration: 1, velocity: 0.8 }],
     };
 
-    const files = [
-      exportSoloToMidi(solo, 'E', 120),
-      exportChordsToMidi(solo, 120),
-      exportBassToMidi([{ pitch: 'E1', beatStart: 0, durationBeats: 2 }], 120),
-      exportDrumsToMidi([{ hit: 'kick', beatStart: 0, velocity: 0.9 }], 120),
-    ];
+    const file = exportArrangementToMidi(
+      solo,
+      { bass: [], drums: [] },
+      { melody: true, chords: false, bass: false, drums: false },
+      120,
+    );
 
-    files.forEach(file => {
-      expect(file.length).toBeGreaterThan(20);
-      expect(String.fromCharCode(...file.slice(0, 4))).toBe('MThd');
-    });
+    expect((file[10] << 8) | file[11]).toBe(2);
+    const text = String.fromCharCode(...file);
+    expect(text).toContain('Melody');
+    expect(text).not.toContain('Chords');
   });
 
   it('exports generated triplet note timing and duration to a valid MIDI file', () => {
     const value = arrangement();
     const melody = generateMelodyEvents(value, ['E', 'F#', 'G', 'A', 'B', 'C', 'D'], 'triplets');
-    const midi = exportSoloToMidi({
+    const midi = exportArrangementToMidi({
       bars: value.bars,
       totalBeats: totalArrangementBeats(value),
       chords: [],
@@ -516,7 +545,7 @@ describe('Browser MIDI exports', () => {
         duration: note.duration,
         velocity: note.velocity,
       })),
-    }, value.key, value.bpm);
+    }, { bass: [], drums: [] }, { melody: true, chords: false, bass: false, drums: false }, value.bpm);
 
     expect(midi.length).toBeGreaterThan(20);
     expect(String.fromCharCode(...midi.slice(0, 4))).toBe('MThd');

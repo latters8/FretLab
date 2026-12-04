@@ -26,6 +26,8 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
   const [currentLick, setCurrentLick] = useState<Lick | null>(null);
   const [localActiveStep, setLocalActiveStep] = useState<number>(-1);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
+  /** Сколько тактов в фразе: по умолчанию один, взять можно до четырёх. */
+  const [phraseBars, setPhraseBars] = useState(1);
   const [tips, setTips] = useState<Tip[]>([]);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
@@ -51,7 +53,8 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
     const safeMode = mode || 'major';
     
     const newLick = generateSmartLick(
-      safeScale, safeKey, safeMode, bpm || 120, timeSignature || { beats: 4, noteValue: 4 }
+      safeScale, safeKey, safeMode, bpm || 120, timeSignature || { beats: 4, noteValue: 4 },
+      undefined, phraseBars
     );
     setCurrentLick(newLick);
     
@@ -59,7 +62,7 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
       setTips(generateTips(newLick, safeKey, safeMode, ['I', 'IV', 'V', 'I'], bpm || 120));
     } catch (e) {}
     stopPlayback();
-  }, [keyNote, mode, bpm, timeSignature, getScaleNotes]);
+  }, [keyNote, mode, bpm, timeSignature, getScaleNotes, phraseBars]);
 
   // 🔥 МГНОВЕННЫЙ ОСТАНОВ — отменяет Tone.Transport (сэмплы) + синтезаторы (как в SoloGenerator)
   const stopPlayback = () => {
@@ -97,7 +100,10 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
     const safeScale = scale && scale.length > 0 ? scale : ['C', 'D', 'E', 'G', 'A'];
 
     setTimeout(() => {
-      const newLick = generateSmartLick(safeScale, keyNote || 'C', mode || 'major', bpm || 120, timeSignature || { beats: 4, noteValue: 4 });
+      const newLick = generateSmartLick(
+        safeScale, keyNote || 'C', mode || 'major', bpm || 120,
+        timeSignature || { beats: 4, noteValue: 4 }, undefined, phraseBars
+      );
       setCurrentLick(newLick);
       try {
         setTips(generateTips(newLick, keyNote || 'C', mode || 'major', ['I', 'IV', 'V', 'I'], bpm || 120));
@@ -205,6 +211,19 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
         </div>
 
         <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap', width: effectiveCompact ? '100%' : 'auto', marginTop: effectiveCompact ? '8px' : '0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 800 }}>{t.tablature.bars}</span>
+            <select
+              className="fl-select"
+              value={phraseBars}
+              onChange={event => setPhraseBars(Number(event.target.value))}
+              aria-label={t.tablature.bars}
+              style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', padding: '4px 8px', borderRadius: '6px', fontWeight: 700 }}
+            >
+              {[1, 2, 3, 4].map(count => <option key={count} value={count}>{count}</option>)}
+            </select>
+          </div>
+
           {!effectiveCompact && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 800 }}>{t.tablature.speed}</span>

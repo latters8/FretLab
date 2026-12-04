@@ -148,4 +148,25 @@ describe('разнообразие мелодий', () => {
     expect(signature(second)).not.toBe(signature(first));
     expect(signature(same)).toBe(signature(first));
   });
+
+  it('фраза на главной странице: один такт по умолчанию, до четырёх — по запросу', () => {
+    const durationOf = (bars?: number) => {
+      const lick = bars === undefined
+        ? generateSmartLick(SCALE, 'E', 'minor', 120, { beats: 4, noteValue: 4 }, 11)
+        : generateSmartLick(SCALE, 'E', 'minor', 120, { beats: 4, noteValue: 4 }, 11, bars);
+      return lick.notes.filter(note => !note.isRest).reduce(
+        (sum, note) => sum + (BEATS[note.duration ?? '8n'] ?? 0.5),
+        0,
+      );
+    };
+
+    // По умолчанию — идея для разбора: один такт.
+    expect(durationOf()).toBeLessThanOrEqual(4.001);
+    expect(durationOf(1)).toBeLessThanOrEqual(4.001);
+    expect(durationOf(1)).toBeGreaterThan(1);
+
+    // По запросу — до четырёх тактов: это те же первые такты мелодии.
+    expect(durationOf(4)).toBeGreaterThan(8);
+    expect(durationOf(4)).toBeLessThanOrEqual(16.001);
+  });
 });
