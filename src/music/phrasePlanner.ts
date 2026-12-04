@@ -61,6 +61,8 @@ export interface PlannedNote {
   legato: boolean;
   /** Начало ноты в абсолютных долях. */
   beatStart: number;
+  /** Id фигуры базы, из которой взята нота — для проверок и отладки. */
+  figureId?: string;
 }
 
 export interface PhrasePlanOptions {
@@ -245,8 +247,14 @@ function midiForFigure(
  * и её можно взять на одной позиции (иначе рука мечется по струнам).
  *
  * Из подходящих берутся те, что начинаются ближе всего к предыдущей ноте:
- * связность фразы важнее, чем редкость хода. Вес фигуры при этом
- * сохраняется — чаще встречаются те ходы, которые чаще играют.
+ * связность фразы важнее, чем редкость хода. Окно «близости» каждый раз
+ * немного разное — иначе контур фразы выходил бы одинаковым при любом
+ * сиде: то фраза идёт вплотную к предыдущей ноте, то делает шаг в сторону.
+ *
+ * Вес фигуры сохраняется — чаще встречаются те ходы, которые чаще играют,
+ * — но одна и та же фигура не повторяется дважды подряд, а внутри фразы
+ * предпочитаются ходы, которые ещё не звучали: иначе фраза топчется на
+ * одном и том же ритмическом рисунке.
  */
 function pickFigure(
   pool: MelodicFigure[],
@@ -255,6 +263,8 @@ function pickFigure(
   reference: number | null,
   homeFret: number,
   random: () => number,
+  usedIds: Set<string>,
+  lastId: string | null,
 ): { figure: MelodicFigure; startClass: number; startMidi: number; centerFret: number } | null {
   const fitting = pool.filter(figure => figure.offsets.length <= maxNotes);
   const candidates = fitting.length > 0
@@ -263,68 +273,71 @@ function pickFigure(
       ? [pool.reduce((shortest, figure) =>
         (figure.offsets.length < shortest.offsets.length ? figure : shortest))]
       : [];
+  if (candidates.length === 0) return null;
 
-  // Разворачиваем список по весу: тяжёлая фигура попадает в выборку
-  // чаще — так «характерные» ходы звучат чаще прочих.
-  const weighted = candidates.flatMap(figure =>
-    Array.from({ length: Math.max(1, Math.round(figure.weight)) }, () => figure),
-  );
-  if (weighted.length === 0) return null;
-
-  const evaluated = weighted
-    .map(figure => {
-      const starts = figure.origin === 'chordTone'
-        ? Array.from(context.chordClasses)
-        : Array.from(context.scaleClasses);
-      const placements = starts
-        .filter(startClass => figureFits(figure, startClass, context))
-        .map(startClass => ({ startClass, placement: midiForFigure(startClass, figure, reference, homeFret) }))
-        .filter(item => item.placement !== null)
-        .map(item => ({
-          figure,
-          startClass: item.startClass,
-          startMidi: item.placement!.startMidi,
-          centerFret: item.placement!.centerFret,
-          distance: reference === null ? 0 : Math.abs(item.placement!.startMidi - reference),
-        }));
-      if (placements.length === 0) return null;
-      return placements.reduce((best, placement) =>
-        (placement.distance < best.distance ? placement : best));
-    })
-    .filter(placement => placement !== null) as Array<{
-      figure: MelodicFigure;
-      startClass: number;
-      startMidi: number;
-      centerFret: number;
-      distance: number;
-    }>;
-
-  if (evaluated.length === 0) return null;
-
-  // Из подходящих берём те, что начинаются ближе всего к предыдущей ноте:
-  // связность фразы важнее редкости хода. Окно в три полутона оставляет
-  // простор для выбора — иначе фраза звучала бы одинаково при любом seed.
-  const bestDistance = Math.min(...evaluated.map(placement => placement.distance));
-  const close = new Set(
-    evaluated
-      .filter(placement => placement.distance <= bestDistance + 3)
-      .map(placement => placement.figure.id),
-  );
-  const options = weighted.filter(figure => close.has(figure.id));
-  const choicePool = options.length > 0 ? options : weighted;
-  const chosen = choicePool[Math.floor(random() * choicePool.length)];
-  const placement = evaluated.find(item => item.figure.id === chosen.id) as {
+  // Лучшая раскладка каждой фигуры: стартовая нота — та, что ближе всего
+  // к предыдущей ноте и при этом уместна в гармонии.
+  const placements = new Map<string, {
     figure: MelodicFigure;
     startClass: number;
     startMidi: number;
     centerFret: number;
     distance: number;
-  };
+  }>();
+
+  candidates.forEach(figure => {
+    const starts = figure.origin === 'chordTone'
+      ? Array.from(context.chordClasses)
+      : Array.from(context.scaleClasses);
+    starts
+      .filter(startClass => figureFits(figure, startClass, context))
+      .forEach(startClass => {
+        const placement = midiForFigure(startClass, figure, reference, homeFret);
+        if (!placement) return;
+        const distance = reference === null ? 0 : Math.abs(placement.startMidi - reference);
+        const known = placements.get(figure.id);
+        if (!known || distance < known.distance) {
+          placements.set(figure.id, {
+            figure,
+            startClass,
+            startMidi: placement.startMidi,
+            centerFret: placement.centerFret,
+            distance,
+          });
+        }
+      });
+  });
+
+  const options = Array.from(placements.values());
+  if (options.length === 0) return null;
+
+  const bestDistance = Math.min(...options.map(placement => placement.distance));
+  // Окно близости к предыдущей ноте: иногда фраза идёт вплотную, иногда
+  // делает шаг в сторону — так контур фразы меняется от сида к сиду.
+  const reach = 3 + Math.floor(random() * 5);
+  const close = options.filter(placement => placement.distance <= bestDistance + reach);
+  let choice = close.length > 0 ? close : options;
+
+  // Одна и та же фигура дважды подряд не звучит.
+  const withoutLast = choice.filter(placement => placement.figure.id !== lastId);
+  if (withoutLast.length > 0) choice = withoutLast;
+
+  // Внутри фразы предпочитаем фигуры, которые ещё не звучали.
+  const fresh = choice.filter(placement => !usedIds.has(placement.figure.id));
+  if (fresh.length > 0) choice = fresh;
+
+  // Тяжёлые фигуры попадают в выборку чаще — так «характерные» ходы звучат
+  // чаще прочих.
+  const weighted = choice.flatMap(placement =>
+    Array.from({ length: Math.max(1, Math.round(placement.figure.weight)) }, () => placement),
+  );
+  const chosen = weighted[Math.floor(random() * weighted.length)];
+
   return {
-    figure: placement.figure,
-    startClass: placement.startClass,
-    startMidi: placement.startMidi,
-    centerFret: placement.centerFret,
+    figure: chosen.figure,
+    startClass: chosen.startClass,
+    startMidi: chosen.startMidi,
+    centerFret: chosen.centerFret,
   };
 }
 
@@ -359,6 +372,16 @@ export function planPhrase(options: PhrasePlanOptions): PlannedNote[] {
    */
   let homeFret = options.homeFret;
   let beat = phraseStartBeat;
+  /**
+   * Фигуры, которые уже звучали в этой фразе, и последняя из них.
+   *
+   * Фраза не должна топтаться на одном ходе: одна и та же фигура дважды
+   * подряд не повторяется, а из оставшихся предпочитаются те, что ещё не
+   * звучали. Иначе при любом сиде получается один и тот же ритмический
+   * рисунок — меняются только лады.
+   */
+  const usedFigureIds = new Set<string>();
+  let lastFigureId: string | null = null;
 
   while (beat < phraseEndBeat - 0.05) {
     const bar = Math.floor(beat / beatsPerBar);
@@ -391,10 +414,14 @@ export function planPhrase(options: PhrasePlanOptions): PlannedNote[] {
         previousMidi,
         homeFret,
         random,
+        usedFigureIds,
+        lastFigureId,
       );
       if (!choice) break;
 
       const { figure, startClass, startMidi, centerFret } = choice;
+      usedFigureIds.add(figure.id);
+      lastFigureId = figure.id;
 
       if (grid) {
         // Ритм задан вручную: доли сетки определяют длительности,
@@ -417,6 +444,7 @@ export function planPhrase(options: PhrasePlanOptions): PlannedNote[] {
             accent: slot.accent,
             legato: figure.legato && index > 0,
             beatStart: slotStart,
+            figureId: figure.id,
           });
           previousMidi = midi;
           placed++;
@@ -445,6 +473,7 @@ export function planPhrase(options: PhrasePlanOptions): PlannedNote[] {
           accent: Math.abs(figureCursor - Math.round(figureCursor)) < 0.01,
           legato: figure.legato && index > 0,
           beatStart: figureCursor,
+          figureId: figure.id,
         });
         previousMidi = midi;
         figureCursor += duration;

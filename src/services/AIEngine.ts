@@ -1,5 +1,5 @@
 // src/services/AIEngine.ts
-import type { FretLabArrangement } from '../types/song';
+import type { FretLabArrangement, FretLabGenre } from '../types/song';
 import {
   ENABLE_FINGERING_SOLVER,
   applyFingeringToNotes,
@@ -277,6 +277,16 @@ export const applyFingeringToLickNotes = <T extends LickNote>(notes: T[]): T[] =
 // ============================================================
 
 /**
+ * Случайный сид для новой фразы.
+ *
+ * Каждое нажатие «Заново» должно давать новую музыку, а не ту же самую:
+ * сид идёт в ядро генерации, поэтому от него зависит и контур, и ритм.
+ */
+function createPhraseSeed(): number {
+  return Math.floor(Math.random() * 9999) + 1;
+}
+
+/**
  * Фраза для главной страницы.
  *
  * Собирается **тем же ядром**, что и в соло-генераторе: база мелодических
@@ -286,31 +296,35 @@ export const applyFingeringToLickNotes = <T extends LickNote>(notes: T[]): T[] =
  *
  * Так фраза на грифе и фраза в соло-генераторе звучат одинаково — это
  * один генератор, а не два похожих.
+ *
+ * Фраза короткая — один такт: это «идея» для разбора, а не целый соло.
+ * Сид по умолчанию случайный, поэтому «Заново» всегда даёт новую фразу.
  */
 export const generateSmartLick = (
   scaleNotes: string[],
   keyNote: string,
   mode: string,
   bpm: number = 120,
-  ..._extraArgs: unknown[]
+  timeSignature: { beats: number; noteValue: number } = { beats: 4, noteValue: 4 },
+  seed: number = createPhraseSeed(),
 ): Lick => {
   const safeScale = (scaleNotes && scaleNotes.length > 0) ? scaleNotes : ['C', 'D', 'E', 'G', 'A'];
   const safeKey = keyNote || 'C';
   const genre = getStyleForMode(mode);
   const style = getStyleRule(genre);
-  const beatsPerBar = 4;
-  const bars = 4;
+  const beatsPerBar = Math.max(1, Math.min(8, timeSignature?.beats || 4));
+  const bars = 1;
 
-  const progression = getModeProgression(safeKey, mode, safeScale);
+  const progression = getModeProgression(safeKey, mode, safeScale).slice(0, bars);
   const arrangement: FretLabArrangement = {
     title: `${safeKey} ${mode} Lick`,
     genre,
     key: safeKey,
     mode,
     bpm,
-    timeSignature: { beats: beatsPerBar, noteValue: 4 },
+    timeSignature: { beats: beatsPerBar, noteValue: timeSignature?.noteValue ?? 4 },
     bars,
-    seed: 1337,
+    seed,
     sections: [{ name: 'Verse', startBar: 0, bars }],
     chords: progression.map((chord, index) => ({
       track: 'chords' as const,
@@ -338,7 +352,7 @@ export const generateSmartLick = (
   }));
 
   return {
-    id: `lick-${safeKey}-${mode}-${style.phraseLengthBars}`,
+    id: `lick-${safeKey}-${mode}-${seed}`,
     name: `${mode.replace(/_/g, ' ')} ${safeKey}`,
     notes,
     tempo: bpm,
@@ -635,6 +649,8 @@ export const generateSynchronizedSolo = (
   _forceAllChords: boolean,
   includeMelody = true,
   requestedBars = 4,
+  genre: FretLabGenre = 'Rock',
+  seed: number = createPhraseSeed(),
 ): SyncSoloData => {
   const bars = Math.max(1, Math.min(16, Math.floor(requestedBars)));
   const beatsPerBar = timeSignature.beats;
@@ -708,13 +724,13 @@ export const generateSynchronizedSolo = (
   const safeScale = scaleNotes && scaleNotes.length > 0 ? scaleNotes : ['C', 'D', 'E', 'G', 'A'];
   const arrangement: FretLabArrangement = {
     title: `${keyNote} ${mode} Arrangement`,
-    genre: 'Rock',
+    genre,
     key: keyNote,
     mode,
     bpm: 100,
     timeSignature,
     bars,
-    seed: 1337,
+    seed,
     sections: [{ name: 'Verse', startBar: 0, bars }],
     chords: chords.map(chord => ({
       track: 'chords' as const,
