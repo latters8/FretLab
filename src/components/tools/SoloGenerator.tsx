@@ -1191,19 +1191,6 @@ const totalBars = progression.length || 4;
               <option value="long">{t.soloGenerator.rhythmLong}</option>
             </select>
           </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>
-            VARIATION
-            <input
-              className="fl-input"
-              type="number"
-              min="1"
-              max="999"
-              value={variationSeed}
-              onChange={event => setVariationSeed(Math.max(1, Number(event.target.value) || 1))}
-              aria-label="Arrangement variation seed"
-              style={{ width: '84px', minWidth: '84px', borderRadius: '6px' }}
-            />
-          </label>
           <select value={keyNote} onChange={e => setKeyNote(e.target.value)} style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: '6px', fontWeight: 700 }}>
             {ALL_NOTES.map(n => <option key={n} value={n}>{n}</option>)}
           </select>

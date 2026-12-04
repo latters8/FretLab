@@ -1172,3 +1172,52 @@ export function strongFiguresForStyle(genre: FretLabGenre): MelodicFigure[] {
   const strong = figures.filter(figure => figure.strong);
   return strong.length > 0 ? strong : figures;
 }
+
+/**
+ * Ритмическая ячейка — готовая последовательность длительностей.
+ *
+ * Это ритмический скелет фигуры: высоты в базе заданы, а ритм — то, что
+ * реально звучит. Импровизация берёт ритм отсюда, поэтому длительности
+ * всегда стоят на сетке шестнадцатых, а такт заполняется без дыр.
+ */
+export interface RhythmCell {
+  /** Длительности нот ячейки в долях. */
+  durations: number[];
+  /** Суммарная длительность ячейки в долях. */
+  total: number;
+  /** Сколько фигур базы используют такой ритм. */
+  weight: number;
+  /** Жанры, в которых ячейка встречается. */
+  styles: FretLabGenre[];
+}
+
+/**
+ * Все ритмические ячейки базы — ритм для режима «Рандомно».
+ *
+ * Ячейки собираются из всей библиотеки, а не только из стиля: так ритм не
+ * повторяется и не заперт в одном ходу. Вес ячейки — число фигур, которые
+ * её используют, а жанры в списке нужны для усиления стилевых ритмов.
+ */
+export function libraryRhythmCells(): RhythmCell[] {
+  const cells = new Map<string, RhythmCell>();
+
+  PHRASE_LIBRARY.forEach(figure => {
+    const key = figure.rhythm.join(',');
+    const existing = cells.get(key);
+    if (existing) {
+      existing.weight += 1;
+      figure.styles.forEach(genre => {
+        if (!existing.styles.includes(genre)) existing.styles.push(genre);
+      });
+      return;
+    }
+    cells.set(key, {
+      durations: figure.rhythm.slice(),
+      total: figure.rhythm.reduce((sum, value) => sum + value, 0),
+      weight: 1,
+      styles: figure.styles.slice(),
+    });
+  });
+
+  return Array.from(cells.values());
+}

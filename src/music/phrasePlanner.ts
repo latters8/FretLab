@@ -16,7 +16,13 @@
 
 import type { ChordBeatEvent, FretLabGenre } from '../types/song';
 import type { StyleRule } from './styleRules';
-import { figuresForStyle, strongFiguresForStyle, type MelodicFigure } from './phraseLibrary';
+import {
+  figuresForStyle,
+  libraryRhythmCells,
+  strongFiguresForStyle,
+  type MelodicFigure,
+  type RhythmCell,
+} from './phraseLibrary';
 import { NOTE_NAMES } from './melodyTheory';
 import {
   approachNoteClasses,
@@ -102,6 +108,13 @@ export interface PhrasePlanOptions {
    * даёт только высоты: игрок выбрал ритм — играем ноты фигуры в него.
    */
   slotsForBar?: (bar: number) => Array<{ beat: number; durationBeats: number; accent: boolean }>;
+  /**
+   * Держать ноты в тональности.
+   *
+   * В режиме импровизации это включено: ни синяя нота (♭5), ни хроматическая
+   * подходная нота не появляются — только ступени гаммы и ноты аккорда.
+   */
+  keepInKey?: boolean;
   random: () => number;
 }
 
@@ -242,8 +255,10 @@ function midiForFigure(
  * точке. Отличается только источник материала: вместо готового хода движок
  * импровизирует — поэтому фраза не повторяется от раза к разу.
  *
- * Стиль при этом не снимается: он задаёт плотность, длину фразы, «вдох»,
- * набор длительностей (`rhythmPool`) и то, как фраза разрешается.
+ * Стиль при этом не снимается: он задаёт плотность, длину фразы, «вдох»
+ * и то, как фраза разрешается. Ритм берётся из **всей** базы фигур: так
+ * длительности не заперты в одном ходу, а на сетке шестнадцатых, и такт
+ * заполняется без дыр.
  */
 export function planImprovisedPhrase(options: PhrasePlanOptions): PlannedNote[] {
   const {
@@ -254,6 +269,7 @@ export function planImprovisedPhrase(options: PhrasePlanOptions): PlannedNote[] 
   let beat = phraseStartBeat;
   let previousMidi = options.previousMidi;
   let previousClass = previousMidi === null ? null : previousMidi % 12;
+  const cells = rhythmCellsForGenre(options.genre);
 
   while (beat < phraseEndBeat - 0.05) {
     const bar = Math.floor(beat / beatsPerBar);
@@ -268,27 +284,34 @@ export function planImprovisedPhrase(options: PhrasePlanOptions): PlannedNote[] 
     let notesInBar = 0;
 
     while (cursor < barLimit - 0.05 && notesInBar < options.maxNotesPerBar) {
-      const onBeat = Math.abs(cursor - Math.round(cursor)) < 0.01;
-      const duration = pickImprovisedDuration(style, barLimit - cursor, random);
-      if (duration <= 0.05) break;
+      const remaining = barLimit - cursor;
+      const durations = pickRhythmCell(cells, remaining, options.maxNotesPerBar - notesInBar, random);
+      if (durations.length === 0) break;
 
-      const pitchClass = pickImprovisedPitch(context, onBeat, previousClass, random);
-      const midi = midiForImprovised(pitchClass, previousMidi);
-      if (midi === null) break;
+      let placed = 0;
+      for (const duration of durations) {
+        if (notesInBar >= options.maxNotesPerBar) break;
+        const onBeat = Math.abs(cursor - Math.round(cursor)) < 0.01;
+        const pitchClass = pickImprovisedPitch(context, onBeat, previousClass, random);
+        const midi = midiForImprovised(pitchClass, previousMidi);
+        if (midi === null) break;
 
-      planned.push({
-        pitchClass,
-        midi,
-        durationBeats: duration,
-        accent: onBeat,
-        legato: previousMidi !== null && Math.abs(midi - previousMidi) <= 4,
-        beatStart: cursor,
-      });
+        planned.push({
+          pitchClass,
+          midi,
+          durationBeats: duration,
+          accent: onBeat,
+          legato: previousMidi !== null && Math.abs(midi - previousMidi) <= 4,
+          beatStart: cursor,
+        });
 
-      previousMidi = midi;
-      previousClass = pitchClass;
-      cursor += duration;
-      notesInBar++;
+        previousMidi = midi;
+        previousClass = pitchClass;
+        cursor += duration;
+        placed++;
+        notesInBar++;
+      }
+      if (placed === 0) break;
     }
 
     // Ни одна нота не подошла — такт остаётся пустым, но генератор
@@ -297,30 +320,117 @@ export function planImprovisedPhrase(options: PhrasePlanOptions): PlannedNote[] 
     beat = barStart + beatsPerBar;
   }
 
-  applyResolution(planned, options, random);
+  applyResolution(planned, { ...options, keepInKey: true }, random);
   extendLastNote(planned, phraseEndBeat - pauseBeats, beatsPerBar);
   return planned;
 }
 
 /**
- * Длительность импровизированной ноты — из пула стиля.
+ * Ритмические ячейки для жанра.
  *
- * Пул отсортирован по возрастанию, повтор значения — это его вес. Но если
- * после выбранной длительности остаётся меньше места, чем помещается самая
- * короткая нота, берётся самая длинная подходящая: иначе в такте остаётся
- * дыра, которая читается не как пауза, а как недобранная доля.
+ * Ячейки берутся из всей базы, но стилевые звучат чаще: жанр слышен, а ритм
+ * при этом не заперт в одном ходу.
  */
-function pickImprovisedDuration(style: StyleRule, remaining: number, random: () => number): number {
-  const fitting = style.rhythmPool.filter(duration => duration <= remaining + 0.001);
-  if (fitting.length === 0) return Math.max(0.05, remaining);
+function rhythmCellsForGenre(genre: FretLabGenre): RhythmCell[] {
+  const cached = RHYTHM_CELLS_BY_GENRE.get(genre);
+  if (cached) return cached;
 
-  const choice = fitting[Math.floor(random() * fitting.length)];
-  const leftover = remaining - choice;
-  const shortest = style.rhythmPool[0];
-  if (leftover > 0.001 && leftover < shortest - 0.001) {
-    return fitting[fitting.length - 1];
+  const cells = LIBRARY_CELLS.map(cell => ({
+    ...cell,
+    weight: cell.weight * (cell.styles.includes(genre) ? 3 : 1),
+  }));
+  RHYTHM_CELLS_BY_GENRE.set(genre, cells);
+  return cells;
+}
+
+/** Все ритмические ячейки базы — считаются один раз. */
+const LIBRARY_CELLS = libraryRhythmCells();
+
+/** Ячейки базы, посчитанные один раз на жанр. */
+const RHYTHM_CELLS_BY_GENRE = new Map<FretLabGenre, RhythmCell[]>();
+
+/**
+ * Можно ли закрыть оставшееся место ячейками.
+ *
+ * Проверка идёт вперёд по остатку: если место закрывается ячейками, не
+ * выходя за бюджет нот, — такт заполнится целиком, без дыры на конце.
+ * Результат запоминается: остатки и бюджеты повторяются от такта к такту.
+ */
+function canFillCells(remaining: number, budget: number): boolean {
+  if (remaining <= 0.001) return true;
+  if (budget <= 0) return false;
+
+  const key = `${remaining.toFixed(3)}|${budget}`;
+  const cached = FILLABILITY.get(key);
+  if (cached !== undefined) return cached;
+
+  const result = LIBRARY_CELLS.some(cell =>
+    cell.durations.length <= budget
+    && cell.total <= remaining + 0.001
+    && canFillCells(remaining - cell.total, budget - cell.durations.length));
+
+  FILLABILITY.set(key, result);
+  return result;
+}
+
+/** Запоминание проверок заполняемости. */
+const FILLABILITY = new Map<string, boolean>();
+
+/**
+ * Ритмическая ячейка, которая заполняет оставшееся место в такте.
+ *
+ * Ячейка обрезается по границе доли: если места не хватает, последняя нота
+ * укорачивается, а лишние отбрасываются. Так в такте не остаётся дыр, а
+ * длительности стоят на сетке шестнадцатых.
+ *
+ * Из кандидатов выбираются те, после которых остаток ещё можно закрыть
+ * ячейками: иначе в такте осталась бы дыра на конце.
+ */
+function pickRhythmCell(
+  cells: RhythmCell[],
+  remaining: number,
+  noteBudget: number,
+  random: () => number,
+): number[] {
+  // Ячейка должна помещаться по времени и по числу нот: иначе такт
+  // пришлось бы обрывать на середине.
+  const fitting = cells.filter(cell =>
+    cell.total <= remaining + 0.001 && cell.durations.length <= noteBudget);
+
+  const good = fitting.filter(cell =>
+    canFillCells(remaining - cell.total, noteBudget - cell.durations.length));
+  const pool = good.length > 0 ? good : fitting;
+
+  if (pool.length === 0) {
+    // Ни одна ячейка не влезает по числу нот — остаток закрывает одна нота.
+    return remaining >= 0.25 && noteBudget >= 1 ? [remaining] : [];
   }
-  return choice;
+
+  const weighted = pool.flatMap(cell =>
+    Array.from({ length: Math.max(1, Math.round(cell.weight)) }, () => cell),
+  );
+  const chosen = weighted[Math.floor(random() * weighted.length)];
+  return fitDurations(chosen.durations, remaining);
+}
+
+/**
+ * Длительности ячейки, урезанные по месту в такте.
+ *
+ * Сумма всегда равна месту (или длине ячейки, если она короче): ни одна
+ * нота не выходит за границу доли.
+ */
+function fitDurations(durations: number[], remaining: number): number[] {
+  const result: number[] = [];
+  let left = remaining;
+
+  for (const duration of durations) {
+    if (left <= 0.001) break;
+    const fitted = Math.min(duration, left);
+    result.push(fitted);
+    left -= fitted;
+  }
+
+  return result;
 }
 
 /**
@@ -329,6 +439,10 @@ function pickImprovisedDuration(style: StyleRule, remaining: number, random: () 
  * На сильной доле — опора: аккордовая точка. В остальных местах берётся
  * любая уместная нота, но вес зависит от расстояния до предыдущей: живая
  * линия идёт ступенями, скачки — редкость.
+ *
+ * Набор нот — ступени гаммы и ноты звучащего аккорда. Вне тональности
+ * импровизация не заходит: синяя нота (♭5) и хроматические подходы здесь
+ * не появляются.
  */
 function pickImprovisedPitch(
   context: HarmonicContext,
@@ -340,7 +454,6 @@ function pickImprovisedPitch(
   const usable = Array.from(new Set([
     ...context.scaleClasses,
     ...chordClasses,
-    ...(context.allowBlueNotes && context.blueNoteClass !== null ? [context.blueNoteClass] : []),
   ]));
   if (usable.length === 0) return context.scaleClasses.values().next().value ?? 0;
 
@@ -732,11 +845,15 @@ function applyResolution(
   const approaches = approachNoteClasses(approachTarget, context.scaleClasses, style.approachNotes)
     .filter(noteClass => noteClass !== last.pitchClass)
     .filter(noteClass => style.approachNotes === 'chromatic'
-      || isUsablePitch(noteClass, context));
+      || isUsablePitch(noteClass, context))
+    // В тональности остаёмся: хроматический подход заменяется ступенью гаммы.
+    .filter(noteClass => !options.keepInKey || context.scaleClasses.has(noteClass));
   if (approaches.length === 0) return;
 
   const chosen = approaches[Math.floor(random() * approaches.length)];
-  const duration = Math.min(0.25, Math.max(0.125, last.durationBeats / 2));
+  // Подходная нота — шестнадцатая: она должна стоять на той же сетке, что и
+  // остальные ноты фразы.
+  const duration = 0.25;
   const previousNote = planned.length > 1 ? planned[planned.length - 2] : undefined;
   const earliest = (previousNote?.beatStart ?? last.beatStart) + (previousNote?.durationBeats ?? 0);
   const start = Math.max(earliest, last.beatStart - duration);

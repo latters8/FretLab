@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { generateMelodyEvents } from './generators';
 import { getStyleRule } from './styleRules';
+import { PHRASE_LIBRARY } from './phraseLibrary';
 import { createHarmonyContext, isUsablePitch, pitchClass } from './melodyTheory';
 import type { FretLabArrangement, FretLabGenre } from '../types/song';
 
 const SCALE = ['E', 'F#', 'G', 'A', 'B', 'C', 'D'];
+const SCALE_CLASSES = new Set(SCALE.map(pitchClass));
 
 function arrangement(seed: number, genre: FretLabGenre = 'Rock', bars = 4): FretLabArrangement {
   const chordNotes = [
@@ -138,5 +140,91 @@ describe('рандомная импровизация', () => {
         .forEach(note => durations.add(note.duration ?? ''));
     }
     expect(durations.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('не выходит за пределы тональности', () => {
+    GENRES.forEach(genre => {
+      for (let seed = 1; seed <= 10; seed++) {
+        const value = arrangement(seed, genre, 8);
+        const melody = generateMelodyEvents(value, SCALE, 'random');
+
+        melody.filter(note => !note.isRest).forEach(note => {
+          const chord = value.chords.find(item =>
+            item.beatStart <= note.beatStart && item.beatStart + item.durationBeats > note.beatStart);
+          const chordClasses = (chord?.notes ?? []).map(item => pitchClass(item));
+          // Только ступени гаммы и ноты звучащего аккорда: ни синей ноты (♭5),
+          // ни хроматической подходной ноты в импровизации нет.
+          expect(
+            SCALE_CLASSES.has(pitchClass(note.pitch)) || chordClasses.includes(pitchClass(note.pitch)),
+          ).toBe(true);
+        });
+      }
+    });
+  });
+
+  it('держит сетку шестнадцатых и заполняет такт без дыр', () => {
+    GENRES.forEach(genre => {
+      const style = getStyleRule(genre);
+      const beatsPerBar = 4;
+
+      for (let seed = 1; seed <= 10; seed++) {
+        const value = arrangement(seed, genre, 8);
+        const melody = generateMelodyEvents(value, SCALE, 'random').filter(note => !note.isRest);
+
+        melody.forEach(note => {
+          // Такт делится на 16: начало ноты и её длительность — кратные 1/16.
+          expect(Math.abs(note.beatStart * 4 - Math.round(note.beatStart * 4))).toBeLessThan(0.001);
+          expect(Math.abs(note.durationBeats * 4 - Math.round(note.durationBeats * 4))).toBeLessThan(0.001);
+        });
+
+        for (let bar = 0; bar < value.bars; bar++) {
+          const notes = melody.filter(note =>
+            note.beatStart >= bar * beatsPerBar && note.beatStart < (bar + 1) * beatsPerBar);
+
+          // Такт начинается с ноты и ноты идут подряд: тишины внутри такта нет.
+          notes.forEach((note, index) => {
+            if (index === 0) {
+              expect(Math.abs(note.beatStart - bar * beatsPerBar)).toBeLessThan(0.001);
+              return;
+            }
+            const previous = notes[index - 1];
+            expect(Math.abs(note.beatStart - (previous.beatStart + previous.durationBeats)))
+              .toBeLessThan(0.001);
+          });
+
+          // Такт заполнен до конца: либо до границы такта, либо до «вдоха»
+          // перед следующей фразой.
+          const phraseStartBar = Math.floor(bar / style.phraseLengthBars) * style.phraseLengthBars;
+          const phraseBars = Math.min(style.phraseLengthBars, value.bars - phraseStartBar);
+          const phraseEndBeat = (phraseStartBar + phraseBars) * beatsPerBar;
+          const isLastBarOfPhrase = (bar + 1) * beatsPerBar >= phraseEndBeat;
+          const hasFollowingPhrase = phraseStartBar + phraseBars < value.bars;
+          const limit = isLastBarOfPhrase
+            ? phraseEndBeat - (hasFollowingPhrase ? style.pauseAfterPhraseBeats : 0)
+            : (bar + 1) * beatsPerBar;
+          const filled = notes.reduce((sum, note) => sum + note.durationBeats, 0);
+          expect(Math.abs(filled - (limit - bar * beatsPerBar))).toBeLessThan(0.001);
+        }
+      }
+    });
+  });
+
+  it('берёт ритм из всей базы, а не только из стиля', () => {
+    // У классики в базе только половинные и целые ноты. Если в рандомном
+    // режиме появляются шестнадцатые — ритм пришёл из другой части библиотеки.
+    const ownDurations = new Set<number>();
+    PHRASE_LIBRARY.filter(figure => figure.styles.includes('Classical')).forEach(figure =>
+      figure.rhythm.forEach(duration => ownDurations.add(duration)));
+
+    const randomDurations = new Set<number>();
+    for (let seed = 1; seed <= 20; seed++) {
+      generateMelodyEvents(arrangement(seed, 'Classical', 8), SCALE, 'random')
+        .filter(note => !note.isRest)
+        .forEach(note => randomDurations.add(note.durationBeats));
+    }
+
+    expect(ownDurations.has(0.25)).toBe(false);
+    expect(randomDurations.has(0.25)).toBe(true);
+    expect(randomDurations.size).toBeGreaterThan(ownDurations.size);
   });
 });
