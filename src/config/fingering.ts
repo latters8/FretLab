@@ -46,15 +46,25 @@ export type ResolvedFingeringOptions = Required<FingeringOptions>;
  * Значения по умолчанию (все поля обязательны).
  *
  * `maxFretSpan: 4` — комфортная растяжка четырёх ладов;
- * `maxPositionJump: 5` — скачок позиции на 5 ладов ещё терпим;
- * `preferredPositions: [0, 2, 5, 7, 9]` — «родные» позиции для соло.
+ * `maxPositionJump: 3` — рука редко уезжает дальше трёх ладов: живой
+ * игрок держит позицию и сдвигает её осознанно, а не прыгает по грифу;
+ * `preferredPositions: [2, 5, 7, 9]` — «родные» позиции для соло.
+ *
+ * `allowOpenStrings: false` — открытые струны по умолчанию **запрещены**
+ * в мелодических линиях. Причина: у открытой струны другой тембр, на ней
+ * нельзя взять вибрато, она рвёт легато и звучит тонко — так играют
+ * «пальцами по струнам», а не солируют. Открытая струна в инструментале
+ * это осознанный акцент, а не способ заполнить гриф, поэтому по умолчанию
+ * солвер ищет только зажатые ноты. Вернуть открытые струны можно
+ * опцией `allowOpenStrings: true` (например, для «арпеджио-подобного»
+ * звука или басовых линий).
  */
 const DEFAULT_RESOLVED: ResolvedFingeringOptions = {
   tuning: STANDARD_TUNING,
   maxFretSpan: 4,
-  maxPositionJump: 5,
-  preferredPositions: [0, 2, 5, 7, 9],
-  allowOpenStrings: true,
+  maxPositionJump: 3,
+  preferredPositions: [2, 5, 7, 9],
+  allowOpenStrings: false,
   capoFret: 0,
   maxFret: 24,
   minFret: 0,
@@ -66,8 +76,10 @@ const DEFAULT_RESOLVED: ResolvedFingeringOptions = {
  * Значения по умолчанию.
  *
  * `maxFretSpan: 4` — комфортная растяжка четырёх ладов;
- * `maxPositionJump: 5` — скачок позиции на 5 ладов ещё терпим;
- * `preferredPositions: [0, 2, 5, 7, 9]` — «родные» позиции для соло.
+ * `maxPositionJump: 3` — рука редко уезжает дальше трёх ладов: живой
+ * игрок держит позицию и сдвигает её осознанно, а не прыгает по грифу;
+ * `preferredPositions: [2, 5, 7, 9]` — «родные» позиции для соло;
+ * `allowOpenStrings: false` — в мелодии играем только зажатыми нотами.
  */
 export const DEFAULT_FINGERING_OPTIONS: FingeringOptions = { ...DEFAULT_RESOLVED };
 

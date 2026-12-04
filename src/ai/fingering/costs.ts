@@ -35,8 +35,8 @@ export interface FingeringWeights {
 
 export const FINGERING_WEIGHTS: FingeringWeights = {
   handSpan: 2.0,
-  positionJump: 1.5,
-  stringJump: 0.5,
+  positionJump: 2.5,
+  stringJump: 1.2,
   openString: -0.3,
   preferredPosition: -0.2,
   sameString: 0.1,
@@ -80,8 +80,12 @@ export function positionJumpCost(
 }
 
 /**
- * Штраф за скачок через 2+ струны. Применяется, когда переход звучит
- * как легато: в таком случае смена струны рвёт фразу.
+ * Штраф за скачок между струнами.
+ *
+ * Если переход звучит как легато, смена струны рвёт фразу: ноту тянут
+ * одним движением, а перенос на другую струну — это новая щипка и разрыв
+ * интонации. Поэтому в легато штрафуем **любой** перенос, а не только
+ * прыжок через две и более струны.
  */
 export function stringJumpCost(
   a: FretboardPosition,
@@ -89,8 +93,8 @@ export function stringJumpCost(
   context: TransitionContext = {},
 ): number {
   const jump = Math.abs(a.string - b.string);
-  if (jump < 2 || !context.legato) return 0;
-  return FINGERING_WEIGHTS.stringJump * (jump - 1);
+  if (jump === 0 || !context.legato) return 0;
+  return FINGERING_WEIGHTS.stringJump * jump;
 }
 
 /**
@@ -124,12 +128,21 @@ export function preferredPositionBonus(
   return FINGERING_WEIGHTS.preferredPosition;
 }
 
-/** Лёгкий штраф за две соседние ноты на одной струне. */
+/**
+ * Штраф за две соседние ноты на одной струне.
+ *
+ * В легато та же струна — это не «однообразие», а сам приём: хаммер-он
+ * или пул-офф. Штрафовать его нельзя, иначе солвер разбрасывает фразы
+ * по струнам и легато пропадает совсем. А вот в не-легато переходе
+ * повтор одной струны звучит вяло — слегка штрафуем.
+ */
 export function sameStringPenalty(
   a: FretboardPosition,
   b: FretboardPosition,
+  context: TransitionContext = {},
 ): number {
   if (a.string !== b.string) return 0;
+  if (context.legato) return 0;
   return FINGERING_WEIGHTS.sameString;
 }
 
@@ -176,7 +189,7 @@ export function transitionCost(
     + stringJumpCost(a, b, context)
     + openStringBonus(a, b)
     + preferredPositionBonus(a, b, options)
-    + sameStringPenalty(a, b)
+    + sameStringPenalty(a, b, context)
     + octaveShiftCost(a, b)
   );
 }

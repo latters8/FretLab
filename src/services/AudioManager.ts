@@ -394,6 +394,12 @@ class AudioManager {
       const slide = techniques.find((item): item is Extract<GuitarTechnique, { type: 'slide' }> =>
         item.type === 'slide',
       );
+      const bend = techniques.find((item): item is Extract<GuitarTechnique, { type: 'bend' }> =>
+        item.type === 'bend',
+      );
+      const vibrato = techniques.find((item): item is Extract<GuitarTechnique, { type: 'vibrato' }> =>
+        item.type === 'vibrato',
+      );
       const isPalmMuted = techniques.some(item => item.type === 'palm-mute');
       const isLegato = techniques.some(item =>
         item.type === 'hammer-on' || item.type === 'pull-off' || item.type === 'legato',
@@ -405,18 +411,28 @@ class AudioManager {
           : freq * Math.pow(2, harmonic.semitoneOffset / 12);
       const sampleDuration = isPalmMuted ? Math.max(0.04, duration * 0.55) : duration;
 
-      const pitchMotion = techniques.filter(technique =>
-        technique.type === 'bend' || technique.type === 'slide' || technique.type === 'vibrato',
-      );
+      if (slide || bend) {
+        // На семпле высоту изменить нельзя: если играть и семпл, и
+        // синтез одновременно, слышно две разные ноты. Для бенда и слайда
+        // оставляем только синтезированный голос с движением высоты.
+        const pitchMotion = techniques.filter(technique =>
+          technique.type === 'bend' || technique.type === 'slide',
+        );
+        this.playWebAudioGuitarNote(sampleFrequency, duration, time, velocity, pitchMotion);
+        return;
+      }
+
       this.guitarSampler.triggerAttackRelease(
         Tone.Frequency(sampleFrequency).toNote(),
         sampleDuration,
         time,
-        velocity * (isLegato ? 0.85 : pitchMotion.length > 0 ? 0.55 : 1),
+        velocity * (isLegato ? 0.85 : 1),
       );
 
-      if (pitchMotion.length > 0) {
-        this.playWebAudioGuitarNote(sampleFrequency, duration, time, velocity * 0.65, pitchMotion);
+      if (vibrato) {
+        // Вибрато — модуляция, а не переход: семпл даёт атаку щипка,
+        // синтезированный голос — саму вибрацию.
+        this.playWebAudioGuitarNote(sampleFrequency, duration, time, velocity * 0.45, [vibrato]);
       }
       return;
     }
@@ -478,7 +494,7 @@ class AudioManager {
       const harmonicFrequency = harmonic?.semitoneOffset === undefined
         ? freq
         : freq * Math.pow(2, harmonic.semitoneOffset / 12);
-      const pitchMotion = getGuitarPitchMotion(harmonicFrequency, techniques);
+      const pitchMotion = getGuitarPitchMotion(harmonicFrequency, techniques, audibleDuration);
       const { startFrequency, targetFrequency } = pitchMotion;
       const outputFilter = isPalmMuted ? ctx.createBiquadFilter() : null;
 
@@ -514,10 +530,23 @@ class AudioManager {
         oscillator.type = isHarmonic ? 'sine' : isElectroLead ? 'sawtooth' : index === 0 ? 'triangle' : index === 1 ? 'sawtooth' : 'sine';
         oscillator.detune.setValueAtTime(spec.detuneCents, time);
         oscillator.frequency.setValueAtTime(baseFrequency, time);
-        if (Math.abs(baseFrequency - endFrequency) > 0.01) {
-          oscillator.frequency.linearRampToValueAtTime(endFrequency, time + transitionDuration);
+        const hasPitchMove = Math.abs(baseFrequency - endFrequency) > 0.01;
+        const riseDuration = Math.min(pitchMotion.riseDuration, audibleDuration * 0.6);
+        if (hasPitchMove) {
+          // Тяга высоты: бенд звучит как медленный подъём, а не как
+          // мгновенный скачок вверх.
+          oscillator.frequency.linearRampToValueAtTime(endFrequency, time + riseDuration);
+          if (pitchMotion.release) {
+            // bend-and-release: тянем вверх, держим и отпускаем обратно
+            const releaseDuration = Math.min(0.16, audibleDuration * 0.3);
+            const releaseStart = Math.max(time + riseDuration, noteEnd - releaseDuration);
+            if (releaseStart < noteEnd - 0.01) {
+              oscillator.frequency.setValueAtTime(endFrequency, releaseStart);
+              oscillator.frequency.linearRampToValueAtTime(baseFrequency, noteEnd);
+            }
+          }
         }
-        if (vibrato) {
+        if (vibrato && !hasPitchMove) {
           const vibratoStart = time + transitionDuration;
           const vibratoDuration = Math.max(0.01, noteEnd - vibratoStart);
           const depth = Math.max(0, Math.min(2, vibrato.depth));

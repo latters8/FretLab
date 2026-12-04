@@ -61,12 +61,15 @@ export function applyFingeringToNotes<T extends ApplicatureTarget>(
   const resolved = resolveFingeringOptions(options);
   const result: T[] = [];
   const entries: Array<FingeringEntry & { source: number }> = [];
-  const soundingIndices: number[] = [];
   let dropped = 0;
+  // Индекс последней звучащей ноты. Пауза (рест) обрывает цепочку:
+  // после неё игрок берёт новую ноту щипком, а не легато.
+  let lastSoundingIndex: number | null = null;
 
   notes.forEach((note, index) => {
     if (note.isRest || note.fret === null) {
       result.push(note);
+      lastSoundingIndex = null;
       return;
     }
 
@@ -90,13 +93,13 @@ export function applyFingeringToNotes<T extends ApplicatureTarget>(
       return;
     }
 
-    const previous = soundingIndices.length > 0 ? notes[soundingIndices[soundingIndices.length - 1]] : undefined;
+    const previous = lastSoundingIndex !== null ? notes[lastSoundingIndex] : undefined;
     entries.push({
       source: index,
       candidates,
       context: { legato: legatoDetector(note, previous) },
     });
-    soundingIndices.push(index);
+    lastSoundingIndex = index;
   });
 
   if (entries.length === 0) {
@@ -158,7 +161,9 @@ export function detectLegatoFromTechniques<T extends ApplicatureTarget>(
  * Легато для нот, у которых техники назначаются позже (`MelodyBeatEvent`).
  *
  * Переход считается легато, если соседние ноты стоят на одной струне
- * с шагом 1–2 лада — именно это правило потом использует генератор техник.
+ * с шагом 1–4 лада — именно это правило потом использует генератор техник
+ * (хаммер-он / пул-офф). Солверу такой переход нужно удержать на струне,
+ * поэтому перенос на другую струну получает штраф.
  */
 export function detectLegatoFromPositions<T extends ApplicatureTarget>(
   note: T,
@@ -167,7 +172,7 @@ export function detectLegatoFromPositions<T extends ApplicatureTarget>(
   if (!previous || previous.fret === null || note.fret === null) return false;
   if (previous.string !== note.string) return false;
   const delta = Math.abs(note.fret - previous.fret);
-  return delta >= 1 && delta <= 2;
+  return delta >= 1 && delta <= 4;
 }
 
 /** Питч-класс ноты: из имени, а если его нет — из текущей струны и лада. */

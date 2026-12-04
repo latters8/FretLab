@@ -13,6 +13,7 @@ import {
   applyFingeringToNotes,
   detectLegatoFromPositions,
 } from '../ai/fingering';
+import { MODE_INTERVALS, type Mode } from './tonic';
 
 export type MelodyRhythm = 'style' | 'eighths' | 'syncopated' | 'triplets' | 'dotted' | 'long';
 
@@ -38,7 +39,7 @@ export const DEFAULT_TECHNIQUE_CONFIG: Required<TechniqueGenerationConfig> = {
     slide: 0.4,
     harmonic: 0.18,
     'palm-mute': 0.3,
-    legato: 0.1,
+    legato: 0.45,
   },
 };
 
@@ -345,40 +346,110 @@ function createRhythmSlots(beatsPerBar: number, rhythm: ReturnType<typeof resolv
   return slots;
 }
 
-function chooseGuitarPosition(note: string, previousMidi: number | null): { string: number; fret: number; midi: number } {
+/** Позиция ноты на грифе: струна (0 = высокая E), лад и MIDI-высота. */
+export interface GuitarPosition {
+  string: number;
+  fret: number;
+  midi: number;
+}
+
+/**
+ * Выбор аппликатуры для очередной ноты.
+ *
+ * Живой игрок не «ищет» позицию заново на каждой ноте: он держит руку на
+ * позиции и по возможности берёт следующую ноту на **той же струне** —
+ * так линия остаётся связной и появляются легато (хаммер-он / пул-офф).
+ * Поэтому варианты на прежней струне получают бонус, тем больший, чем
+ * меньше шаг по ладам; если же руку пришлось сдвинуть (шаг больше
+ * семи ладов или совсем другой регистр) — берём ближайшую по высоте.
+ */
+function chooseGuitarPosition(note: string, previous: GuitarPosition | null): GuitarPosition {
   const targetClass = pitchClass(note);
-  let best: { string: number; fret: number; midi: number } | null = null;
-  let bestCost = Number.POSITIVE_INFINITY;
+  const candidates: Array<GuitarPosition & { baseCost: number; step: number }> = [];
 
   GUITAR_OPEN_MIDI.forEach((openMidi, string) => {
     for (let fret = 0; fret <= 18; fret++) {
       const midi = openMidi + fret;
       if (midi < 55 || midi > 81 || midi % 12 !== targetClass) continue;
 
+      const previousMidi = previous?.midi ?? null;
       const motionCost = previousMidi === null ? Math.abs(midi - 67) * 0.35 : Math.abs(midi - previousMidi);
       const leap = previousMidi === null ? 0 : Math.abs(midi - previousMidi);
       const leapCost = leap <= 7 ? 0 : leap <= 12 ? (leap - 7) * 4 : 30 + (leap - 12) * 8;
       const positionCost = Math.abs(fret - 7) * 0.08;
-      const cost = motionCost + leapCost + positionCost;
-      if (cost < bestCost) {
-        best = { string, fret, midi };
-        bestCost = cost;
-      }
+      // Открытая струна звучит иначе, чем зажатая, и рвёт легато —
+      // в мелодической линии её почти не используют, поэтому штрафуем.
+      const openStringCost = fret === 0 ? 3 : 0;
+      const step = previous === null ? 0 : fret - previous.fret;
+
+      candidates.push({
+        string,
+        fret,
+        midi,
+        baseCost: motionCost + leapCost + positionCost + openStringCost,
+        step,
+      });
     }
   });
 
-  return best ?? { string: 2, fret: 0, midi: GUITAR_OPEN_MIDI[2] };
+  if (candidates.length === 0) {
+    return { string: 2, fret: 0, midi: GUITAR_OPEN_MIDI[2] };
+  }
+
+  // Есть ли вариант, который игрок берёт не срывая позиции (шаг 1–4 лада
+  // — это классический хаммер-он/пул-офф) или хотя бы рядом (1–7 ладов)?
+  const onSameString = previous
+    ? candidates.filter(candidate => candidate.string === previous.string)
+    : [];
+  const holdsPosition = onSameString.some(candidate => {
+    const step = Math.abs(candidate.step);
+    return step >= 1 && step <= 4;
+  });
+  const staysClose = onSameString.some(candidate => {
+    const step = Math.abs(candidate.step);
+    return step >= 1 && step <= 7;
+  });
+
+  let best = candidates[0];
+  let bestCost = Number.POSITIVE_INFINITY;
+
+  candidates.forEach(candidate => {
+    let cost = candidate.baseCost;
+
+    if (previous) {
+      if (candidate.string === previous.string) {
+        const step = Math.abs(candidate.step);
+        // Шаг 1–4 лада: та же струна, связная фраза — самая естественная
+        // аппликатура. 5–7 ладов — рука ещё дотягивается, но уже не точно.
+        if (step >= 1 && step <= 4) cost -= 1.6;
+        else if (step >= 1 && step <= 7) cost -= 0.7;
+      } else if (holdsPosition) {
+        // Ушли на другую струну, хотя могли остаться — рвём фразу.
+        cost += 0.9;
+      } else if (staysClose) {
+        cost += 0.3;
+      }
+    }
+
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = candidate;
+    }
+  });
+
+  return { string: best.string, fret: best.fret, midi: best.midi };
 }
 
-function pickChordTone(notes: string[], previousMidi: number | null, random: () => number): string {
+function pickChordTone(notes: string[], previous: GuitarPosition | null, random: () => number): string {
   const tones = notes.map(normalizePitch).filter(note => pitchClass(note) >= 0);
   if (tones.length === 0) return 'C';
 
+  const previousMidi = previous?.midi ?? null;
   const candidates = tones.map(note => ({
     note,
     distance: previousMidi === null
-      ? Math.abs(chooseGuitarPosition(note, 67).midi - 67)
-      : Math.abs(chooseGuitarPosition(note, previousMidi).midi - previousMidi),
+      ? Math.abs(chooseGuitarPosition(note, null).midi - 67)
+      : Math.abs(chooseGuitarPosition(note, previous).midi - previousMidi),
   }));
   const weights = candidates.map(candidate => 1 / (1 + candidate.distance * 0.12));
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
@@ -412,6 +483,15 @@ const TECHNIQUE_ARTICULATIONS: Record<GuitarTechnique['type'], NonNullable<Melod
   legato: 'hammer',
 };
 
+/**
+ * Шанс хаммер-она/пул-оффа в зависимости от шага по ладам.
+ *
+ * Полутон и целая — самые естественные шаги, их играют чаще всего.
+ * Малая терция требует уверенного пальца, большая терция — уже «широкий»
+ * приём, который берут заметно реже.
+ */
+const LEGATO_CHANCE_BY_INTERVAL = [1, 1, 1, 0.85, 0.55, 0.25];
+
 function addTechnique(event: GeneratedMelodyEvent, technique: GuitarTechnique): void {
   const techniques = event.techniques ?? [];
   if (techniques.some(existing => existing.type === technique.type)) return;
@@ -421,6 +501,35 @@ function addTechnique(event: GeneratedMelodyEvent, technique: GuitarTechnique): 
   }
 }
 
+/**
+ * Питч-классы гаммы тональности — чтобы проверять, что приём попадает
+ * в гармонию, а не просто висит на ноте.
+ */
+function getModePitchClasses(key: string, mode: string): Set<number> {
+  const root = pitchClass(key);
+  if (root < 0) return new Set();
+  const intervals = MODE_INTERVALS[mode as Mode] ?? MODE_INTERVALS.major;
+  return new Set(intervals.map(interval => (root + interval) % 12));
+}
+
+/**
+ * Назначение приёмов.
+ *
+ * Приём ставится только там, где он физически возможен и музыкально
+ * оправдан:
+ *
+ *  - **вибрато** — на длинных нотах (от четверти и дольше). На коротких
+ *    нотах вибрато превращается в треск, поэтому чем короче нота, тем
+ *    меньше шанс;
+ *  - **хаммер-он / пул-офф** — та же струна, шаг 1–4 лада, целевая нота
+ *    входит в гамму. Целая и малая терция — самые естественные шаги;
+ *  - **слайд** — та же струна, шаг 2–7 ладов, обе ноты в гамме;
+ *  - **бенд** — лад от 5-го, нота длинная, а цель бенда (на тон или
+ *    полутон выше) попадает в гамму или в аккорд.
+ *
+ * Приёмов «ради процента» не бывает: если подходящей ноты нет — приёма
+ * нет. Это лучше, чем декоративные слайды из несуществующих нот.
+ */
 function applyMelodyTechniques(
   events: GeneratedMelodyEvent[],
   arrangement: FretLabArrangement,
@@ -444,6 +553,7 @@ function applyMelodyTechniques(
   let previous: GeneratedMelodyEvent | undefined;
   const beatsPerBar = Math.max(1, arrangement.timeSignature.beats);
   const phraseBeats = beatsPerBar * style.phraseLengthBars;
+  const scaleClasses = getModePitchClasses(arrangement.key, arrangement.mode);
 
   for (const event of result) {
     if (event.isRest || event.fret === null) {
@@ -455,49 +565,78 @@ function applyMelodyTechniques(
     const previousMidi = previous && previous.fret !== null
       ? GUITAR_OPEN_MIDI[previous.string] + previous.fret
       : null;
+    const noteClass = midi % 12;
+    const isScaleTone = scaleClasses.has(noteClass);
 
+    // ── Вибрато: чем длиннее нота, тем естественнее вибрато ──────────────
     if (event.articulation === 'vibrato') {
-      addTechnique(event, { type: 'vibrato', depth: 0.25, rate: 5.2 });
+      addTechnique(event, { type: 'vibrato', depth: 0.3, rate: 5.4 });
     } else if (event.durationBeats >= 1.5 && random() < probabilities.vibrato) {
+      addTechnique(event, { type: 'vibrato', depth: 0.28, rate: 5.2 });
+    } else if (event.durationBeats >= 0.75 && random() < probabilities.vibrato * 0.55) {
+      addTechnique(event, { type: 'vibrato', depth: 0.24, rate: 5 });
+    } else if (event.durationBeats >= 0.5 && random() < probabilities.vibrato * 0.25) {
       addTechnique(event, { type: 'vibrato', depth: 0.2, rate: 5 });
     }
 
-    if (previous && previous.fret !== null && previous.string === event.string) {
+    // ── Легато по одной струне: хаммер-он, пул-офф, слайд ────────────────
+    // Легато возможно, только если предыдущая нота ещё звучит: пауза или
+    // рест означают новую щипку, а не хаммер-он.
+    const continues = previous !== undefined
+      && event.beatStart - (previous.beatStart + previous.durationBeats) <= 0.02;
+
+    if (previous && previous.fret !== null && previous.string === event.string && continues) {
       const fretDelta = event.fret - previous.fret;
-      if (Math.abs(fretDelta) >= 1 && Math.abs(fretDelta) <= 2 && random() < probabilities.legato) {
+      const interval = Math.abs(fretDelta);
+      const bothInScale = previousMidi !== null
+        && isScaleTone
+        && scaleClasses.has(previousMidi % 12);
+
+      // Хаммер-он / пул-офф — шаг 1–4 лада по той же струне.
+      const legatoChance = interval >= 1 && interval <= 4 && isScaleTone
+        ? probabilities.legato * LEGATO_CHANCE_BY_INTERVAL[interval]
+        : 0;
+      // Слайд — палец скользит по ладам: 2–7 ладов, обе ноты в гамме.
+      const slideChance = interval >= 2 && interval <= 7 && bothInScale
+        ? probabilities.slide
+        : 0;
+
+      if (legatoChance > 0 && random() < legatoChance) {
         addTechnique(event, { type: fretDelta > 0 ? 'hammer-on' : 'pull-off' });
         addTechnique(event, { type: 'legato' });
-      } else if (Math.abs(fretDelta) >= 3 && Math.abs(fretDelta) <= 7 && random() < probabilities.slide) {
-        if (previousMidi !== null) {
-          addTechnique(event, { type: 'slide', fromMidi: previousMidi, toMidi: midi });
-        }
+      } else if (slideChance > 0 && previousMidi !== null && random() < slideChance) {
+        addTechnique(event, { type: 'slide', fromMidi: previousMidi, toMidi: midi });
       }
     }
 
+    // ── Бенд: цель бенда должна звучать в гармонии ───────────────────────
     const chord = arrangement.chords.find(item =>
       item.beatStart <= event.beatStart &&
       item.beatStart + item.durationBeats > event.beatStart,
     );
-    const isChordTone = chord?.notes.some(note => normalizePitch(note) === event.pitch) ?? false;
+    const chordTones = chord?.notes.map(normalizePitch) ?? [];
+    const isChordTone = chordTones.some(note => pitchClass(note) === noteClass);
     const bendChance = style.bendUsage === 'frequent'
       ? probabilities.bend
       : style.bendUsage === 'rare'
         ? probabilities.bend * 0.25
         : 0;
-    if (
-      bendChance > 0 &&
-      isChordTone &&
-      event.fret >= 5 &&
-      event.fret <= 14 &&
-      previousMidi !== null &&
-      Math.abs(midi - previousMidi) >= 2 &&
-      random() < bendChance
-    ) {
-      addTechnique(event, {
-        type: 'bend',
-        amount: 2,
-        direction: midi >= previousMidi ? 'up' : 'down',
-      });
+    if (bendChance > 0 && event.fret >= 5 && event.fret <= 15 && event.durationBeats >= 0.5) {
+      // Классика: бенд делают с 5-го лада и выше; чаще на тон, реже на полутон
+      const amount = random() < 0.75 ? 2 : 1;
+      const targetClass = (noteClass + amount) % 12;
+      const targetIsScaleTone = scaleClasses.has(targetClass);
+      const targetIsChordTone = chordTones.some(note => pitchClass(note) === targetClass);
+      // Цель бенда должна звучать в гармонии, а сама нота — быть её частью
+      // либо вести в неё.
+      const landsInHarmony = targetIsScaleTone || targetIsChordTone;
+      if (
+        landsInHarmony &&
+        (isChordTone || targetIsChordTone) &&
+        random() < bendChance
+      ) {
+        addTechnique(event, { type: 'bend', amount, direction: 'up' });
+      }
     }
 
     const phraseProgress = (event.beatStart % phraseBeats) / phraseBeats;
@@ -533,10 +672,11 @@ function applyMelodyTechniques(
   if (style.bendUsage === 'frequent' && !soundingNotes.some(event =>
     event.techniques?.some(technique => technique.type === 'bend'),
   )) {
+    // Блюз без бенда — не блюз: ищем ноту, где бенд попадёт в гармонию
     const bendCandidates = soundingNotes.filter(event =>
       event.fret !== null &&
       event.fret >= 5 &&
-      event.fret <= 14 &&
+      event.durationBeats >= 0.5 &&
       arrangement.chords.some(chord =>
         chord.beatStart <= event.beatStart &&
         chord.beatStart + chord.durationBeats > event.beatStart &&
@@ -562,25 +702,29 @@ function applyMelodyTechniques(
   if (arrangement.genre === 'Classical' && !soundingNotes.some(event =>
     event.techniques?.some(technique => technique.type === 'slide'),
   )) {
-    const target = soundingNotes.find(event => event.fret !== null && event.fret >= 2);
-    if (target && target.fret !== null) {
-      const midi = GUITAR_OPEN_MIDI[target.string] + target.fret;
-      addTechnique(target, { type: 'slide', fromMidi: midi - 2, toMidi: midi });
+    // Слайд — только с реальной предыдущей ноты на той же струне
+    for (const event of soundingNotes) {
+      const index = soundingNotes.indexOf(event);
+      const previousNote = index > 0 ? soundingNotes[index - 1] : undefined;
+      if (!previousNote || previousNote.fret === null || previousNote.string !== event.string) continue;
+      const interval = Math.abs((event.fret ?? 0) - previousNote.fret);
+      if (interval < 2 || interval > 7) continue;
+      const previousMidi = GUITAR_OPEN_MIDI[previousNote.string] + previousNote.fret;
+      addTechnique(event, { type: 'slide', fromMidi: previousMidi, toMidi: GUITAR_OPEN_MIDI[event.string] + (event.fret ?? 0) });
+      break;
     }
   }
 
+  // Добор техник — только осмысленными: вибрато на нотах, которые
+  // действительно тянутся. Никаких искусственных слайдов.
   const targetCount = Math.ceil(soundingNotes.length * minimumRatio);
   let notesWithTechniques = soundingNotes.filter(event => (event.techniques?.length ?? 0) > 0).length;
   for (const event of soundingNotes) {
     if (notesWithTechniques >= targetCount) break;
     if ((event.techniques?.length ?? 0) > 0) continue;
+    if (event.durationBeats < 0.5) continue;
 
-    const midi = GUITAR_OPEN_MIDI[event.string] + (event.fret ?? 0);
-    if (event.fret !== null && event.fret >= 2) {
-      addTechnique(event, { type: 'slide', fromMidi: midi - 2, toMidi: midi });
-    } else {
-      addTechnique(event, { type: 'vibrato', depth: 0.2, rate: 5 });
-    }
+    addTechnique(event, { type: 'vibrato', depth: 0.24, rate: 5 });
     notesWithTechniques++;
   }
 
@@ -600,7 +744,7 @@ export function generateMelodyEvents(
   const style = getStyleRule(arrangement.genre);
   const resolvedRhythm = resolveRhythm(arrangement.genre, rhythm);
   const events: GeneratedMelodyEvent[] = [];
-  let previousMidi: number | null = null;
+  let previousPosition: GuitarPosition | null = null;
   let previousScaleIndex = -1;
 
   const getChordAt = (bar: number, beat = 0) => {
@@ -615,12 +759,18 @@ export function generateMelodyEvents(
   let motifContour: number[] | null = null;
   let contrastContour: number[] | null = null;
   let motifRotation = 0;
+  let lastMotifIndex = -1;
   for (let phraseIndex = 0, phraseStart = 0; phraseStart < arrangement.bars; phraseIndex++, phraseStart += phraseLength) {
     const phraseBars = Math.min(phraseLength, arrangement.bars - phraseStart);
     const contourChoices = STYLE_CONTOUR_INDICES[arrangement.genre];
     const formPosition = phraseIndex % 4;
     if (formPosition === 0 || !motifContour || !contrastContour) {
-      const motifIndex = contourChoices[Math.floor(random() * contourChoices.length)];
+      // Не повторяем один и тот же контур два раза подряд: иначе четыре
+      // такта звучат как одна и та же мелодия, перенесённая по кругу.
+      const available = contourChoices.filter(index => index !== lastMotifIndex);
+      const pool = available.length > 0 ? available : contourChoices;
+      const motifIndex = pool[Math.floor(random() * pool.length)];
+      lastMotifIndex = motifIndex;
       const contrastChoices = contourChoices.filter(index => index !== motifIndex);
       motifContour = MELODIC_CONTOURS[motifIndex];
       contrastContour = MELODIC_CONTOURS[
@@ -752,7 +902,7 @@ export function generateMelodyEvents(
             const rootTone = tones[0];
             note = rootTone;
           } else {
-            note = pickChordTone(tones, previousMidi, random);
+            note = pickChordTone(tones, previousPosition, random);
           }
         } else {
           const selectedContour = isAnswer ? answerContour : contour;
@@ -775,18 +925,23 @@ export function generateMelodyEvents(
             candidateIndices.indexOf(index) === candidateIndex,
           );
           const candidateWeights = [5, 3.2, 1.8, 0.9, 0.25];
+          const previousMidi = previousPosition?.midi ?? null;
           const weightedCandidates = uniqueCandidates
             .map(index => ({
               index,
               movement: previousMidi === null
                 ? 0
-                : Math.abs(chooseGuitarPosition(safeScale[index], previousMidi).midi - previousMidi),
+                : Math.abs(chooseGuitarPosition(safeScale[index], previousPosition).midi - previousMidi),
               rank: candidateIndices.indexOf(index),
             }))
             .filter(candidate => candidate.movement <= (expandedStep > contourStep ? 9 : 7))
             .map(candidate => ({
               ...candidate,
-              weight: candidateWeights[candidate.rank] / (1 + candidate.movement * 0.08),
+              // Лёгкий разброс весов: живой музыкант не идёт по гамме
+              // абсолютно ровно, поэтому соседняя ступень изредка
+              // обгоняет «идеальную».
+              weight: (candidateWeights[candidate.rank] / (1 + candidate.movement * 0.08))
+                * (0.65 + random() * 0.7),
             }));
           const totalWeight = weightedCandidates.reduce((sum, candidate) => sum + candidate.weight, 0);
           let choice = random() * totalWeight;
@@ -799,11 +954,11 @@ export function generateMelodyEvents(
             }
           }
 
-          if (previousMidi !== null) {
-            const chosenMidi = chooseGuitarPosition(safeScale[chosenIndex], previousMidi).midi;
-            if (Math.abs(chosenMidi - previousMidi) > 9) {
+          if (previousPosition !== null) {
+            const chosenMidi = chooseGuitarPosition(safeScale[chosenIndex], previousPosition).midi;
+            if (Math.abs(chosenMidi - previousPosition.midi) > 9) {
               chosenIndex = candidateIndices.find(index =>
-                Math.abs(chooseGuitarPosition(safeScale[index], previousMidi).midi - previousMidi) <= 7,
+                Math.abs(chooseGuitarPosition(safeScale[index], previousPosition).midi - previousPosition.midi) <= 7,
               ) ?? chosenIndex;
             }
           }
@@ -811,9 +966,8 @@ export function generateMelodyEvents(
           note = safeScale[chosenIndex];
         }
 
-        const previousBeforePosition = previousMidi;
-        const position = chooseGuitarPosition(note, previousBeforePosition);
-        previousMidi = position.midi;
+        const position = chooseGuitarPosition(note, previousPosition);
+        previousPosition = position;
         const scaleIndex = safeScale.findIndex(candidate => normalizePitch(candidate) === normalizePitch(note));
         if (scaleIndex >= 0) previousScaleIndex = scaleIndex;
         const rawDuration = slot.durationBeats;
@@ -878,9 +1032,34 @@ export function generateMelodyEvents(
           accent: false,
           duration: durationName(pauseBeats),
         });
+        // Фраза закончилась — рука может переехать на новую позицию.
+        previousPosition = null;
       }
     }
   }
+
+  // Связываем фразу: живой музыкант не поднимает палец заранее, нота
+  // держится до начала следующей. Небольшие паузы закрываем — так фраза
+  // звучит связной, а не «расставленной долбёжкой», и появляется легато.
+  // Паузы длиннее 0.3 доли остаются: это «вдох» перед следующей мыслью.
+  const LEGATO_GAP = 0.3;
+  let held: GeneratedMelodyEvent | undefined;
+  events.forEach(event => {
+    if (event.isRest) {
+      held = undefined;
+      return;
+    }
+    if (!held) {
+      held = event;
+      return;
+    }
+    const gap = event.beatStart - (held.beatStart + held.durationBeats);
+    if (gap > 0 && gap <= LEGATO_GAP) {
+      held.durationBeats += gap;
+      held.duration = durationName(held.durationBeats);
+    }
+    held = event;
+  });
 
   // 🎸 Фингеринг-солвер: пересчитывает аппликатуру так, чтобы мелодию
   // было физически удобно играть (без невозможных растяжек и скачков).

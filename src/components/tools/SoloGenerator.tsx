@@ -622,9 +622,11 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     }
 
     setIsGenerating(true);
-    setSoloData(null);
+    // Предыдущий результат намеренно оставляем на месте: если убрать
+    // табулатуру, блок под ней схлопнется (микшер и подсказки тоже
+    // исчезнут) — и страница «прыгнет» под курсором. Пока идёт генерация,
+    // старый результат просто приглушён.
     setPlaybackProgress(0);
-    setTips([]);
     setCurrentPlayBar(-1);
 
     // Let React paint the status before synchronous generation blocks the main thread.
@@ -1288,6 +1290,9 @@ const totalBars = progression.length || 4;
             onClick={handleGenerateClick}
             disabled={isPlaying}
             loading={isGenerating}
+            // Фиксированная ширина: смена подписи («СГЕНЕРИРОВАТЬ» →
+            // «ГЕНЕРАЦИЯ») не должна сдвигать соседние кнопки.
+            style={{ minWidth: '190px' }}
             aria-label={isGenerating ? t.soloGenerator.generateSolo : t.soloGenerator.generateSolo}
           >
             {isGenerating ? t.soloGenerator.rendering : t.soloGenerator.generate}
@@ -1346,6 +1351,14 @@ const totalBars = progression.length || 4;
         <div
           role="status"
           style={{
+            // Показываем всплывающим сообщением, а не строкой в потоке:
+            // иначе появление и исчезновение предупреждения сдвигает
+            // всю вёрстку под ним.
+            position: 'fixed',
+            right: '16px',
+            bottom: '16px',
+            zIndex: 'var(--z-toast)',
+            maxWidth: '360px',
             padding: '10px 14px',
             borderRadius: '8px',
             border: '1px solid var(--accent)',
@@ -1354,6 +1367,7 @@ const totalBars = progression.length || 4;
             fontSize: '13px',
             fontWeight: 600,
             lineHeight: 1.4,
+            boxShadow: 'var(--shadow-lg)',
           }}
         >
           {fingeringWarning}
@@ -1746,15 +1760,21 @@ const totalBars = progression.length || 4;
                 <foreignObject x={TRACK_MARGIN_X} y={TAB_Y} width={SVG_WIDTH - TRACK_MARGIN_X * 2} height={300}>
                   <div 
                     ref={tabContainerRef}
-                    style={{ 
-                      width: '100%', 
-                      height: '100%', 
+                    style={{
+                      width: '100%',
+                      height: '100%',
                       overflowX: 'auto',
                       overflowY: 'auto',
                       scrollBehavior: 'smooth',
                       msOverflowStyle: 'none',
                       scrollbarWidth: 'thin',
-                      scrollbarColor: 'var(--accent) var(--bg-secondary)'
+                      scrollbarColor: 'var(--accent) var(--bg-secondary)',
+                      // Пока идёт генерация, старая табулатура остаётся
+                      // на месте, но приглушается — так видно, что
+                      // обновление в процессе, и страница не прыгает.
+                      opacity: isGenerating ? 0.5 : 1,
+                      transition: 'opacity 0.2s ease',
+                      pointerEvents: isGenerating ? 'none' : 'auto',
                     }}
                   >
                     <style>{`
