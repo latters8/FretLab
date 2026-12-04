@@ -235,6 +235,146 @@ function midiForFigure(
 }
 
 /**
+ * Рандомная импровизация: ноты не берутся из базы фигур, а выбираются на ходу.
+ *
+ * Правила те же, что и у планировщика фигур: на сильной доле — аккордовая
+ * точка, каждая нота уместна в гармонии, фраза разрешается на аккордовой
+ * точке. Отличается только источник материала: вместо готового хода движок
+ * импровизирует — поэтому фраза не повторяется от раза к разу.
+ *
+ * Стиль при этом не снимается: он задаёт плотность, длину фразы, «вдох»,
+ * набор длительностей (`rhythmPool`) и то, как фраза разрешается.
+ */
+export function planImprovisedPhrase(options: PhrasePlanOptions): PlannedNote[] {
+  const {
+    style, scale, chords, beatsPerBar, phraseStartBeat, phraseEndBeat,
+    pauseBeats, random,
+  } = options;
+  const planned: PlannedNote[] = [];
+  let beat = phraseStartBeat;
+  let previousMidi = options.previousMidi;
+  let previousClass = previousMidi === null ? null : previousMidi % 12;
+
+  while (beat < phraseEndBeat - 0.05) {
+    const bar = Math.floor(beat / beatsPerBar);
+    const barStart = bar * beatsPerBar;
+    const isLastBar = barStart + beatsPerBar >= phraseEndBeat;
+    // В последнем такте место под паузу резервируется заранее.
+    const barLimit = isLastBar ? phraseEndBeat - pauseBeats : barStart + beatsPerBar;
+    const chord = chordAt(chords, beat, beatsPerBar);
+    const context = createHarmonyContext(scale, chord?.notes ?? [], style.allowBlueNotes);
+
+    let cursor = beat;
+    let notesInBar = 0;
+
+    while (cursor < barLimit - 0.05 && notesInBar < options.maxNotesPerBar) {
+      const onBeat = Math.abs(cursor - Math.round(cursor)) < 0.01;
+      const duration = pickImprovisedDuration(style, barLimit - cursor, random);
+      if (duration <= 0.05) break;
+
+      const pitchClass = pickImprovisedPitch(context, onBeat, previousClass, random);
+      const midi = midiForImprovised(pitchClass, previousMidi);
+      if (midi === null) break;
+
+      planned.push({
+        pitchClass,
+        midi,
+        durationBeats: duration,
+        accent: onBeat,
+        legato: previousMidi !== null && Math.abs(midi - previousMidi) <= 4,
+        beatStart: cursor,
+      });
+
+      previousMidi = midi;
+      previousClass = pitchClass;
+      cursor += duration;
+      notesInBar++;
+    }
+
+    // Ни одна нота не подошла — такт остаётся пустым, но генератор
+    // не должен зациклиться.
+    if (cursor <= beat) cursor = barLimit;
+    beat = barStart + beatsPerBar;
+  }
+
+  applyResolution(planned, options, random);
+  extendLastNote(planned, phraseEndBeat - pauseBeats, beatsPerBar);
+  return planned;
+}
+
+/**
+ * Длительность импровизированной ноты — из пула стиля.
+ *
+ * Пул отсортирован по возрастанию, повтор значения — это его вес. Но если
+ * после выбранной длительности остаётся меньше места, чем помещается самая
+ * короткая нота, берётся самая длинная подходящая: иначе в такте остаётся
+ * дыра, которая читается не как пауза, а как недобранная доля.
+ */
+function pickImprovisedDuration(style: StyleRule, remaining: number, random: () => number): number {
+  const fitting = style.rhythmPool.filter(duration => duration <= remaining + 0.001);
+  if (fitting.length === 0) return Math.max(0.05, remaining);
+
+  const choice = fitting[Math.floor(random() * fitting.length)];
+  const leftover = remaining - choice;
+  const shortest = style.rhythmPool[0];
+  if (leftover > 0.001 && leftover < shortest - 0.001) {
+    return fitting[fitting.length - 1];
+  }
+  return choice;
+}
+
+/**
+ * Нота импровизации.
+ *
+ * На сильной доле — опора: аккордовая точка. В остальных местах берётся
+ * любая уместная нота, но вес зависит от расстояния до предыдущей: живая
+ * линия идёт ступенями, скачки — редкость.
+ */
+function pickImprovisedPitch(
+  context: HarmonicContext,
+  onBeat: boolean,
+  previousClass: number | null,
+  random: () => number,
+): number {
+  const chordClasses = Array.from(context.chordClasses);
+  const usable = Array.from(new Set([
+    ...context.scaleClasses,
+    ...chordClasses,
+    ...(context.allowBlueNotes && context.blueNoteClass !== null ? [context.blueNoteClass] : []),
+  ]));
+  if (usable.length === 0) return context.scaleClasses.values().next().value ?? 0;
+
+  const pool = onBeat && chordClasses.length > 0 ? chordClasses : usable;
+  const weighted = pool.flatMap(pitchClass => {
+    const distance = previousClass === null
+      ? 0
+      : Math.min(
+        (pitchClass - previousClass + 12) % 12,
+        (previousClass - pitchClass + 12) % 12,
+      );
+    const weight = distance === 0 ? 1 : distance <= 2 ? 6 : distance <= 4 ? 3 : 1;
+    return Array.from({ length: weight }, () => pitchClass);
+  });
+  return weighted[Math.floor(random() * weighted.length)];
+}
+
+/**
+ * Высота импровизированной ноты.
+ *
+ * Берётся ближайшая октава к предыдущей ноте — и выше, и ниже: так линия
+ * не ползёт вверх и не падает вниз. Если ни одна октава не попадает в
+ * диапазон соло, нота не ставится.
+ */
+function midiForImprovised(pitchClass: number, previousMidi: number | null): number | null {
+  const base = previousMidi ?? DEFAULT_BASE_MIDI;
+  const delta = ((pitchClass - base) % 12 + 12) % 12;
+  const anchor = base + (delta > 6 ? delta - 12 : delta);
+  const candidates = [anchor, anchor + 12, anchor - 12]
+    .filter(midi => midi >= MELODY_LOW && midi <= MELODY_HIGH);
+  return candidates.length > 0 ? candidates[0] : null;
+}
+
+/**
  * Подбор фигуры под текущую гармонию, регистр и свободное место в такте.
  *
  * Сначала берутся фигуры, которые целиком помещаются в оставшиеся доли и

@@ -339,7 +339,10 @@ export const generateSmartLick = (
     drums: [],
   };
 
-  const melody = generateMelodyEvents(arrangement, safeScale, 'style');
+  // Фраза импровизируется: ноты выбираются на ходу в рамках стиля лада,
+  // поэтому каждое «Заново» даёт новую музыку, а не новую раскладку
+  // одного и того же рисунка.
+  const melody = generateMelodyEvents(arrangement, safeScale, 'random');
   const notes: LickNote[] = melody.map(event => ({
     string: event.string,
     fret: event.fret,

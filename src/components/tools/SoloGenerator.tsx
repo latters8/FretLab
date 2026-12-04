@@ -162,7 +162,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   const [bassNotes, setBassNotes] = useState<{ note: string; time: number; duration: number }[]>([]);
   const [genre, setGenre] = useState<FretLabGenre>('Rock');
   const [variationSeed, setVariationSeed] = useState(createVariationSeed);
-  const [melodyRhythm, setMelodyRhythm] = useState<MelodyRhythm>('style');
+  const [melodyRhythm, setMelodyRhythm] = useState<MelodyRhythm>('random');
   const [guitarSoundMode, setGuitarSoundMode] = useState<GuitarSoundMode>(() =>
     localStorage.getItem('fretlab_guitar_sound_mode') === 'synth' ? 'synth' : 'samples',
   );
@@ -1182,6 +1182,7 @@ const totalBars = progression.length || 4;
               }}
               aria-label={t.soloGenerator.melodyRhythm}
             >
+              <option value="random">{t.soloGenerator.rhythmRandom}</option>
               <option value="style">{t.soloGenerator.rhythmStyle}</option>
               <option value="eighths">{t.soloGenerator.rhythmEighths}</option>
               <option value="syncopated">{t.soloGenerator.rhythmSyncopated}</option>

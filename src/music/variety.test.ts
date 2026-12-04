@@ -66,8 +66,8 @@ describe('разнообразие мелодий', () => {
     // Если на стиль приходится пять-шесть ходов, фраза неизбежно
     // повторяет один и тот же рисунок.
     getGenreNames().forEach(genre => {
-      expect(figuresForStyle(genre).length).toBeGreaterThanOrEqual(8);
-      expect(strongFiguresForStyle(genre).length).toBeGreaterThanOrEqual(3);
+      expect(figuresForStyle(genre).length).toBeGreaterThanOrEqual(10);
+      expect(strongFiguresForStyle(genre).length).toBeGreaterThanOrEqual(5);
     });
   });
 

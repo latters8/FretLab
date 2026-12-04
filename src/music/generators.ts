@@ -13,9 +13,9 @@ import {
 } from '../ai/fingering';
 import { MELODY_FINGERING_OPTIONS } from '../config/fingering';
 import { normalizePitch, pitchClass } from './melodyTheory';
-import { noteNameForClass, planPhrase } from './phrasePlanner';
+import { noteNameForClass, planImprovisedPhrase, planPhrase } from './phrasePlanner';
 
-export type MelodyRhythm = 'style' | 'eighths' | 'syncopated' | 'triplets' | 'dotted' | 'long';
+export type MelodyRhythm = 'style' | 'random' | 'eighths' | 'syncopated' | 'triplets' | 'dotted' | 'long';
 
 export interface GeneratedMelodyEvent extends MelodyBeatEvent {
   accent: boolean;
@@ -207,7 +207,9 @@ export function generateProgressionIndices(seed: number, chordCount: number, mod
 }
 
 function resolveRhythm(genre: FretLabGenre, rhythm: MelodyRhythm): 'eighths' | 'syncopated' | 'triplets' | 'dotted' | 'long' | 'shuffle' {
-  if (rhythm !== 'style') return rhythm;
+  // «Рандомно» сетки не строит: ритм выбирается на ходу, поэтому
+  // разрешённый ритм ему не нужен.
+  if (rhythm !== 'style' && rhythm !== 'random') return rhythm;
 
   const rule = getStyleRule(genre);
   if (rule.feel === 'shuffle' || rule.feel === 'swing') return 'shuffle';
@@ -396,7 +398,8 @@ export function generateMelodyEvents(
   // Ритмическая сетка такта. Если игрок выбрал ритм вручную — он главный,
   // а фигуры базы дают только высоты. В «стилевом» режиме ритм задаёт
   // сама фигура: у блюзового бокса это шатфл, у фанка — шестнадцатые.
-  const slotsForBar = rhythm === 'style'
+  // В режиме «Рандомно» ритм выбирается на ходу — сетки нет вовсе.
+  const slotsForBar = rhythm === 'style' || rhythm === 'random'
     ? undefined
     : () => buildRhythmGrid(resolvedRhythm, rhythm, style, beatsPerBar);
 
@@ -412,23 +415,40 @@ export function generateMelodyEvents(
     // Пауза между фразами — «вдох» перед следующей мыслью.
     const pauseBeats = hasFollowingPhrase ? style.pauseAfterPhraseBeats : 0;
 
-    const planned = planPhrase({
-      genre: arrangement.genre,
-      style,
-      scale: safeScale,
-      chords: arrangement.chords,
-      beatsPerBar,
-      phraseStartBeat,
-      phraseEndBeat,
-      pauseBeats,
-      isAnswer: phraseIndex % 2 === 1,
-      isFinal: phraseIndex === phraseCount - 1,
-      previousMidi,
-      homeFret: previousPosition?.fret ?? 7,
-      maxNotesPerBar: style.melodyDensityPerBar.max,
-      slotsForBar,
-      random,
-    });
+    const planned = rhythm === 'random'
+      ? planImprovisedPhrase({
+        genre: arrangement.genre,
+        style,
+        scale: safeScale,
+        chords: arrangement.chords,
+        beatsPerBar,
+        phraseStartBeat,
+        phraseEndBeat,
+        pauseBeats,
+        isAnswer: phraseIndex % 2 === 1,
+        isFinal: phraseIndex === phraseCount - 1,
+        previousMidi,
+        homeFret: previousPosition?.fret ?? 7,
+        maxNotesPerBar: style.melodyDensityPerBar.max,
+        random,
+      })
+      : planPhrase({
+        genre: arrangement.genre,
+        style,
+        scale: safeScale,
+        chords: arrangement.chords,
+        beatsPerBar,
+        phraseStartBeat,
+        phraseEndBeat,
+        pauseBeats,
+        isAnswer: phraseIndex % 2 === 1,
+        isFinal: phraseIndex === phraseCount - 1,
+        previousMidi,
+        homeFret: previousPosition?.fret ?? 7,
+        maxNotesPerBar: style.melodyDensityPerBar.max,
+        slotsForBar,
+        random,
+      });
 
     const phraseEventStart = events.length;
 
