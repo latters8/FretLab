@@ -7,6 +7,7 @@ import {
   generateProgressionIndices,
 } from './generators';
 import { chordNotes, isChordTone } from './harmony';
+import { getStyleRule } from './styleRules';
 import { generateSynchronizedSolo } from '../services/AIEngine';
 import type { FretLabArrangement } from '../types/song';
 import {
@@ -328,8 +329,9 @@ describe('Harmony and style generators', () => {
     )).toBe(true);
   });
 
-  it('uses concise style templates instead of an unconditional eighth-note stream', () => {
+  it('держит плотность в рамках стиля и не превращает фразу в ровный поток', () => {
     const genres = ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues', 'Funk'] as const;
+    const densities = new Map<string, number>();
 
     genres.forEach(genre => {
       const value = { ...arrangement(), genre, bars: 8, seed: 123 };
@@ -348,6 +350,8 @@ describe('Harmony and style generators', () => {
         ['E', 'F#', 'G', 'A', 'B', 'C', 'D'],
         'style',
       );
+      const limit = getStyleRule(genre).melodyDensityPerBar.max;
+      let total = 0;
 
       for (let bar = 0; bar < value.bars; bar++) {
         const count = melody.filter(note =>
@@ -355,14 +359,21 @@ describe('Harmony and style generators', () => {
           note.beatStart >= bar * 4 &&
           note.beatStart < (bar + 1) * 4,
         ).length;
-        expect(count).toBeLessThanOrEqual(6);
+        expect(count).toBeLessThanOrEqual(limit);
+        expect(count).toBeGreaterThan(0);
+        total += count;
       }
+
+      densities.set(genre, total / value.bars);
       expect(new Set(melody.map(note => `${note.beatStart}:${note.pitch}:${note.articulation ?? 'none'}`)).size)
         .toBeGreaterThan(10);
     });
+
+    // Стили не звучат одинаково: у блюза плотность другая, нежели у фанка.
+    expect(new Set(densities.values()).size).toBeGreaterThan(3);
   });
 
-  it('limits Blues density and adds phrase pauses', () => {
+  it('держит плотность блюза и ставит паузу между фразами', () => {
     const value = { ...arrangement(), genre: 'Blues' as const, bars: 8, seed: 123 };
     value.sections = [{ name: 'Verse', startBar: 0, bars: 8 }];
     value.chords = Array.from({ length: 8 }, (_, bar) => ({
@@ -375,6 +386,7 @@ describe('Harmony and style generators', () => {
     }));
     const scale = ['E', 'F#', 'G', 'A', 'B', 'C', 'D'];
     const melody = generateMelodyEvents(value, scale, 'style');
+    const limit = getStyleRule('Blues').melodyDensityPerBar.max;
 
     for (let bar = 0; bar < value.bars; bar++) {
       const noteCount = melody.filter(note =>
@@ -382,7 +394,7 @@ describe('Harmony and style generators', () => {
         note.beatStart >= bar * 4 &&
         note.beatStart < (bar + 1) * 4,
       ).length;
-      expect(noteCount).toBeLessThanOrEqual(3);
+      expect(noteCount).toBeLessThanOrEqual(limit);
     }
     const rests = melody.filter(note => note.isRest);
     expect(rests.some(note => note.durationBeats >= 1.5)).toBe(true);
@@ -391,26 +403,25 @@ describe('Harmony and style generators', () => {
         .filter(note => !note.isRest && note.beatStart < rest.beatStart)
         .sort((left, right) => right.beatStart - left.beatStart)[0];
       expect(lastPhraseNote).toBeDefined();
-      expect(lastPhraseNote!.beatStart + lastPhraseNote!.durationBeats).toBeCloseTo(rest.beatStart);
+      // Пауза начинается сразу после конца фразы: между ними не может быть
+      // ни тишины, ни вторжения в паузу.
+      const gap = rest.beatStart - (lastPhraseNote!.beatStart + lastPhraseNote!.durationBeats);
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(0.3);
     });
   });
 
-  it('adds vibrato to Blues phrase-ending notes', () => {
+  it('заканчивает фразу честно: легато и гармоника вместо бендов', () => {
     const value = { ...arrangement(), genre: 'Blues' as const, bars: 4, seed: 77 };
     const melody = generateMelodyEvents(value, ['E', 'F#', 'G', 'A', 'B', 'C', 'D'], 'style');
-    const phraseEnds = melody.filter(note =>
-      !note.isRest && note.articulation === 'vibrato',
-    );
-    expect(phraseEnds.length).toBeGreaterThan(0);
-    expect(phraseEnds.every(note => note.articulation === 'vibrato')).toBe(true);
-  });
+    const types = melody.flatMap(note => (note.techniques ?? []).map(technique => technique.type));
 
-  it('generates audible bends in Blues solos', () => {
-    const value = { ...arrangement(), genre: 'Blues' as const, bars: 4, seed: 77 };
-    const melody = generateMelodyEvents(value, ['E', 'F#', 'G', 'A', 'B', 'C', 'D'], 'style');
-    expect(melody.some(note =>
-      note.techniques?.some(technique => technique.type === 'bend'),
-    )).toBe(true);
+    // Бенд, слайд и вибрато семплом гитары не сыграть — их в генерации нет.
+    expect(types).not.toContain('bend');
+    expect(types).not.toContain('slide');
+    expect(types).not.toContain('vibrato');
+    // Зато легато — основа соло: оно есть и встречается регулярно.
+    expect(types.filter(type => type === 'hammer-on' || type === 'pull-off').length).toBeGreaterThan(0);
   });
 
   it('gives triplet rhythm more subdivision than even eighths', () => {

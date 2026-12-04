@@ -4,29 +4,47 @@ export interface StyleRule {
   genre: FretLabGenre;
   bpmRange: { min: number; max: number };
   feel: 'straight' | 'shuffle' | 'swing';
-  harmonicDensity: 'sparse' | 'medium' | 'dense';
   melodyDensity: 'low' | 'medium' | 'high';
   bassPattern: 'root-fifth' | 'eighths' | 'walking' | 'syncopated' | 'pedal' | 'gallop';
   drumPattern: 'rock' | 'hard-rock' | 'metal' | 'thrash' | 'groove' | 'blues' | 'funk' | 'none';
-  humanizationBeats: number;
-  chordExtensionBias: 'triads' | 'sevenths' | 'ninths';
+  /**
+   * Насколько живо играет музыкант (разброс динамики).
+   *
+   * В блюзе ноты звучат неровнее, в панке — одинаково сухо и ровно.
+   * Тайминг при этом остаётся точным: ритмическая сетка должна читаться
+   * в табулатуре, иначе нотуация врёт.
+   */
+  humanization: number;
   phraseLengthBars: 2 | 4 | 8;
   melodyDensityPerBar: { min: number; max: number };
   pauseAfterPhraseBeats: number;
-  vibratoOnPhraseEnd: boolean;
-  bendUsage: 'none' | 'rare' | 'frequent';
+  /**
+   * Как подходят к целевой ноте перед сменой гармонии.
+   *
+   * `chromatic` — полутон снизу или сверху (джазовая подкатка, блюзовый
+   * заезд); `diatonic` — соседняя ступень гаммы; `none` — прямое движение.
+   */
+  approachNotes: 'chromatic' | 'diatonic' | 'none';
+  /** Допустима ли «синяя нота» (полутон между ступенями гаммы). */
+  allowBlueNotes: boolean;
+  /** На чём фраза разрешается: терция, квинта или корень аккорда. */
+  resolvePreference: 'third' | 'fifth' | 'root';
 }
 
 export const STYLE_RULES: Record<FretLabGenre, StyleRule> = {
-  Rock: { genre: 'Rock', bpmRange: { min: 95, max: 135 }, feel: 'straight', harmonicDensity: 'medium', melodyDensity: 'medium', bassPattern: 'root-fifth', drumPattern: 'rock', humanizationBeats: 0.012, chordExtensionBias: 'sevenths', phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 4 }, pauseAfterPhraseBeats: 1, vibratoOnPhraseEnd: true, bendUsage: 'rare' },
-  'Hard Rock': { genre: 'Hard Rock', bpmRange: { min: 105, max: 145 }, feel: 'straight', harmonicDensity: 'medium', melodyDensity: 'medium', bassPattern: 'eighths', drumPattern: 'hard-rock', humanizationBeats: 0.014, chordExtensionBias: 'sevenths', phraseLengthBars: 4, melodyDensityPerBar: { min: 4, max: 6 }, pauseAfterPhraseBeats: 1, vibratoOnPhraseEnd: true, bendUsage: 'rare' },
-  Metal: { genre: 'Metal', bpmRange: { min: 120, max: 180 }, feel: 'straight', harmonicDensity: 'dense', melodyDensity: 'medium', bassPattern: 'pedal', drumPattern: 'metal', humanizationBeats: 0.008, chordExtensionBias: 'triads', phraseLengthBars: 2, melodyDensityPerBar: { min: 6, max: 8 }, pauseAfterPhraseBeats: 0.5, vibratoOnPhraseEnd: false, bendUsage: 'rare' },
-  'Thrash Metal': { genre: 'Thrash Metal', bpmRange: { min: 150, max: 210 }, feel: 'straight', harmonicDensity: 'dense', melodyDensity: 'high', bassPattern: 'gallop', drumPattern: 'thrash', humanizationBeats: 0.006, chordExtensionBias: 'triads', phraseLengthBars: 2, melodyDensityPerBar: { min: 5, max: 6 }, pauseAfterPhraseBeats: 0.5, vibratoOnPhraseEnd: false, bendUsage: 'rare' },
-  'Groove Metal': { genre: 'Groove Metal', bpmRange: { min: 90, max: 130 }, feel: 'straight', harmonicDensity: 'medium', melodyDensity: 'medium', bassPattern: 'syncopated', drumPattern: 'groove', humanizationBeats: 0.018, chordExtensionBias: 'sevenths', phraseLengthBars: 4, melodyDensityPerBar: { min: 4, max: 6 }, pauseAfterPhraseBeats: 1, vibratoOnPhraseEnd: true, bendUsage: 'rare' },
-  Blues: { genre: 'Blues', bpmRange: { min: 70, max: 110 }, feel: 'shuffle', harmonicDensity: 'medium', melodyDensity: 'medium', bassPattern: 'walking', drumPattern: 'blues', humanizationBeats: 0.026, chordExtensionBias: 'sevenths', phraseLengthBars: 2, melodyDensityPerBar: { min: 2, max: 3 }, pauseAfterPhraseBeats: 1.5, vibratoOnPhraseEnd: true, bendUsage: 'frequent' },
-  'Blues Rock': { genre: 'Blues Rock', bpmRange: { min: 85, max: 125 }, feel: 'shuffle', harmonicDensity: 'medium', melodyDensity: 'high', bassPattern: 'walking', drumPattern: 'blues', humanizationBeats: 0.022, chordExtensionBias: 'sevenths', phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 4 }, pauseAfterPhraseBeats: 1.5, vibratoOnPhraseEnd: true, bendUsage: 'frequent' },
-  Funk: { genre: 'Funk', bpmRange: { min: 95, max: 125 }, feel: 'straight', harmonicDensity: 'dense', melodyDensity: 'medium', bassPattern: 'syncopated', drumPattern: 'funk', humanizationBeats: 0.018, chordExtensionBias: 'ninths', phraseLengthBars: 2, melodyDensityPerBar: { min: 4, max: 6 }, pauseAfterPhraseBeats: 0.5, vibratoOnPhraseEnd: false, bendUsage: 'none' },
-  Classical: { genre: 'Classical', bpmRange: { min: 70, max: 140 }, feel: 'straight', harmonicDensity: 'medium', melodyDensity: 'medium', bassPattern: 'root-fifth', drumPattern: 'none', humanizationBeats: 0.008, chordExtensionBias: 'triads', phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 5 }, pauseAfterPhraseBeats: 1.5, vibratoOnPhraseEnd: true, bendUsage: 'none' },
+  Rock: { genre: 'Rock', bpmRange: { min: 95, max: 135 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'root-fifth', drumPattern: 'rock', humanization: 0.20, phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 8 }, pauseAfterPhraseBeats: 1, approachNotes: 'diatonic', allowBlueNotes: true, resolvePreference: 'fifth' },
+  'Hard Rock': { genre: 'Hard Rock', bpmRange: { min: 105, max: 145 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'eighths', drumPattern: 'hard-rock', humanization: 0.22, phraseLengthBars: 4, melodyDensityPerBar: { min: 4, max: 8 }, pauseAfterPhraseBeats: 1, approachNotes: 'diatonic', allowBlueNotes: true, resolvePreference: 'fifth' },
+  Metal: { genre: 'Metal', bpmRange: { min: 120, max: 180 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'pedal', drumPattern: 'metal', humanization: 0.12, phraseLengthBars: 2, melodyDensityPerBar: { min: 6, max: 8 }, pauseAfterPhraseBeats: 0.5, approachNotes: 'none', allowBlueNotes: true, resolvePreference: 'root' },
+  'Thrash Metal': { genre: 'Thrash Metal', bpmRange: { min: 150, max: 210 }, feel: 'straight', melodyDensity: 'high', bassPattern: 'gallop', drumPattern: 'thrash', humanization: 0.08, phraseLengthBars: 2, melodyDensityPerBar: { min: 4, max: 6 }, pauseAfterPhraseBeats: 0.5, approachNotes: 'none', allowBlueNotes: true, resolvePreference: 'root' },
+  'Groove Metal': { genre: 'Groove Metal', bpmRange: { min: 90, max: 130 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'syncopated', drumPattern: 'groove', humanization: 0.26, phraseLengthBars: 4, melodyDensityPerBar: { min: 4, max: 6 }, pauseAfterPhraseBeats: 1, approachNotes: 'diatonic', allowBlueNotes: true, resolvePreference: 'root' },
+  Blues: { genre: 'Blues', bpmRange: { min: 70, max: 110 }, feel: 'shuffle', melodyDensity: 'medium', bassPattern: 'walking', drumPattern: 'blues', humanization: 0.30, phraseLengthBars: 2, melodyDensityPerBar: { min: 2, max: 6 }, pauseAfterPhraseBeats: 1.5, approachNotes: 'chromatic', allowBlueNotes: true, resolvePreference: 'third' },
+  'Blues Rock': { genre: 'Blues Rock', bpmRange: { min: 85, max: 125 }, feel: 'shuffle', melodyDensity: 'high', bassPattern: 'walking', drumPattern: 'blues', humanization: 0.28, phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 6 }, pauseAfterPhraseBeats: 1.5, approachNotes: 'chromatic', allowBlueNotes: true, resolvePreference: 'third' },
+  Funk: { genre: 'Funk', bpmRange: { min: 95, max: 125 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'syncopated', drumPattern: 'funk', humanization: 0.26, phraseLengthBars: 2, melodyDensityPerBar: { min: 4, max: 8 }, pauseAfterPhraseBeats: 0.5, approachNotes: 'diatonic', allowBlueNotes: false, resolvePreference: 'fifth' },
+  Classical: { genre: 'Classical', bpmRange: { min: 70, max: 140 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'root-fifth', drumPattern: 'none', humanization: 0.12, phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 5 }, pauseAfterPhraseBeats: 1.5, approachNotes: 'diatonic', allowBlueNotes: false, resolvePreference: 'third' },
+  Jazz: { genre: 'Jazz', bpmRange: { min: 90, max: 190 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'root-fifth', drumPattern: 'none', humanization: 0.20, phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 7 }, pauseAfterPhraseBeats: 1, approachNotes: 'chromatic', allowBlueNotes: true, resolvePreference: 'third' },
+  Country: { genre: 'Country', bpmRange: { min: 85, max: 140 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'root-fifth', drumPattern: 'rock', humanization: 0.20, phraseLengthBars: 4, melodyDensityPerBar: { min: 3, max: 8 }, pauseAfterPhraseBeats: 1, approachNotes: 'diatonic', allowBlueNotes: false, resolvePreference: 'fifth' },
+  'Punk Rock': { genre: 'Punk Rock', bpmRange: { min: 140, max: 200 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'eighths', drumPattern: 'rock', humanization: 0.08, phraseLengthBars: 2, melodyDensityPerBar: { min: 4, max: 8 }, pauseAfterPhraseBeats: 0.5, approachNotes: 'none', allowBlueNotes: false, resolvePreference: 'root' },
+  'Neo Soul': { genre: 'Neo Soul', bpmRange: { min: 70, max: 110 }, feel: 'straight', melodyDensity: 'medium', bassPattern: 'syncopated', drumPattern: 'funk', humanization: 0.24, phraseLengthBars: 2, melodyDensityPerBar: { min: 4, max: 6 }, pauseAfterPhraseBeats: 0.5, approachNotes: 'diatonic', allowBlueNotes: false, resolvePreference: 'third' },
 };
 
 export function getStyleRule(genre: FretLabGenre): StyleRule {

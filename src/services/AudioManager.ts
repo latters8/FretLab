@@ -4,7 +4,6 @@ import * as Tone from 'tone';
 import { playPluckedGuitarChord } from '../utils/pluckedGuitarChord';
 import { parseChord } from '../utils/chordMath';
 import type { GuitarTechnique } from '../types/song';
-import { getGuitarPitchMotion } from '../music/guitarPitchMotion';
 
 export type GuitarSoundMode = 'samples' | 'synth';
 
@@ -391,36 +390,18 @@ class AudioManager {
       const harmonic = techniques.find((item): item is Extract<GuitarTechnique, { type: 'harmonic' }> =>
         item.type === 'harmonic',
       );
-      const slide = techniques.find((item): item is Extract<GuitarTechnique, { type: 'slide' }> =>
-        item.type === 'slide',
-      );
-      const bend = techniques.find((item): item is Extract<GuitarTechnique, { type: 'bend' }> =>
-        item.type === 'bend',
-      );
-      const vibrato = techniques.find((item): item is Extract<GuitarTechnique, { type: 'vibrato' }> =>
-        item.type === 'vibrato',
-      );
       const isPalmMuted = techniques.some(item => item.type === 'palm-mute');
       const isLegato = techniques.some(item =>
         item.type === 'hammer-on' || item.type === 'pull-off' || item.type === 'legato',
       );
-      const sampleFrequency = slide
-        ? 440 * Math.pow(2, (slide.toMidi - 69) / 12)
-        : harmonic?.semitoneOffset === undefined
-          ? freq
-          : freq * Math.pow(2, harmonic.semitoneOffset / 12);
+      // Высота ноты — настоящая. Бенд, слайд и вибрато больше не
+      // имитируются: семпл гитары нельзя «стянуть» по высоте, а
+      // синтетическая имитация звучала не как гитара. Гармоника — другой
+      // случай: это реальный сдвиг на 12 полутонов, его играть можно.
+      const sampleFrequency = harmonic?.semitoneOffset === undefined
+        ? freq
+        : freq * Math.pow(2, harmonic.semitoneOffset / 12);
       const sampleDuration = isPalmMuted ? Math.max(0.04, duration * 0.55) : duration;
-
-      if (slide || bend) {
-        // На семпле высоту изменить нельзя: если играть и семпл, и
-        // синтез одновременно, слышно две разные ноты. Для бенда и слайда
-        // оставляем только синтезированный голос с движением высоты.
-        const pitchMotion = techniques.filter(technique =>
-          technique.type === 'bend' || technique.type === 'slide',
-        );
-        this.playWebAudioGuitarNote(sampleFrequency, duration, time, velocity, pitchMotion);
-        return;
-      }
 
       this.guitarSampler.triggerAttackRelease(
         Tone.Frequency(sampleFrequency).toNote(),
@@ -428,12 +409,6 @@ class AudioManager {
         time,
         velocity * (isLegato ? 0.85 : 1),
       );
-
-      if (vibrato) {
-        // Вибрато — модуляция, а не переход: семпл даёт атаку щипка,
-        // синтезированный голос — саму вибрацию.
-        this.playWebAudioGuitarNote(sampleFrequency, duration, time, velocity * 0.45, [vibrato]);
-      }
       return;
     }
 
@@ -478,9 +453,6 @@ class AudioManager {
     const time = startTime ?? Tone.now() + 0.05;
 
     try {
-      const vibrato = techniques.find((item): item is Extract<GuitarTechnique, { type: 'vibrato' }> =>
-        item.type === 'vibrato',
-      );
       const harmonic = techniques.find((item): item is Extract<GuitarTechnique, { type: 'harmonic' }> =>
         item.type === 'harmonic',
       );
@@ -490,12 +462,9 @@ class AudioManager {
         item.type === 'hammer-on' || item.type === 'pull-off' || item.type === 'legato',
       );
       const audibleDuration = isPalmMuted ? Math.max(0.04, duration * 0.55) : duration;
-      const transitionDuration = Math.min(0.08, audibleDuration * 0.3);
       const harmonicFrequency = harmonic?.semitoneOffset === undefined
         ? freq
         : freq * Math.pow(2, harmonic.semitoneOffset / 12);
-      const pitchMotion = getGuitarPitchMotion(harmonicFrequency, techniques, audibleDuration);
-      const { startFrequency, targetFrequency } = pitchMotion;
       const outputFilter = isPalmMuted ? ctx.createBiquadFilter() : null;
 
       if (outputFilter) {
@@ -524,42 +493,11 @@ class AudioManager {
         const gain = ctx.createGain();
         const noteEnd = time + audibleDuration * (isElectroLead ? 1 : index === 0 ? 1 : index === 1 ? 0.8 : 0.6);
         const attackDuration = Math.min(isLegato ? 0.003 : 0.01, audibleDuration * 0.2);
-        const baseFrequency = startFrequency * spec.frequencyMultiplier;
-        const endFrequency = targetFrequency * spec.frequencyMultiplier;
+        const baseFrequency = harmonicFrequency * spec.frequencyMultiplier;
 
         oscillator.type = isHarmonic ? 'sine' : isElectroLead ? 'sawtooth' : index === 0 ? 'triangle' : index === 1 ? 'sawtooth' : 'sine';
         oscillator.detune.setValueAtTime(spec.detuneCents, time);
         oscillator.frequency.setValueAtTime(baseFrequency, time);
-        const hasPitchMove = Math.abs(baseFrequency - endFrequency) > 0.01;
-        const riseDuration = Math.min(pitchMotion.riseDuration, audibleDuration * 0.6);
-        if (hasPitchMove) {
-          // Тяга высоты: бенд звучит как медленный подъём, а не как
-          // мгновенный скачок вверх.
-          oscillator.frequency.linearRampToValueAtTime(endFrequency, time + riseDuration);
-          if (pitchMotion.release) {
-            // bend-and-release: тянем вверх, держим и отпускаем обратно
-            const releaseDuration = Math.min(0.16, audibleDuration * 0.3);
-            const releaseStart = Math.max(time + riseDuration, noteEnd - releaseDuration);
-            if (releaseStart < noteEnd - 0.01) {
-              oscillator.frequency.setValueAtTime(endFrequency, releaseStart);
-              oscillator.frequency.linearRampToValueAtTime(baseFrequency, noteEnd);
-            }
-          }
-        }
-        if (vibrato && !hasPitchMove) {
-          const vibratoStart = time + transitionDuration;
-          const vibratoDuration = Math.max(0.01, noteEnd - vibratoStart);
-          const depth = Math.max(0, Math.min(2, vibrato.depth));
-          const rate = Math.max(1, Math.min(10, vibrato.rate));
-          const curve = new Float32Array(128);
-          for (let sample = 0; sample < curve.length; sample++) {
-            const progress = sample / (curve.length - 1);
-            const semitones = Math.sin(progress * vibratoDuration * rate * Math.PI * 2) * depth / 12;
-            curve[sample] = endFrequency * Math.pow(2, semitones);
-          }
-          oscillator.frequency.setValueAtTime(endFrequency, vibratoStart);
-          oscillator.frequency.setValueCurveAtTime(curve, vibratoStart, vibratoDuration);
-        }
 
         gain.gain.setValueAtTime(0, time);
         const peakGain = velocity * spec.level * (isLegato ? 0.85 : 1);

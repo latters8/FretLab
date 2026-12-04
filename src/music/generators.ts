@@ -13,7 +13,8 @@ import {
   detectLegatoFromPositions,
 } from '../ai/fingering';
 import { MELODY_FINGERING_OPTIONS } from '../config/fingering';
-import { MODE_INTERVALS, type Mode } from './tonic';
+import { normalizePitch, pitchClass } from './melodyTheory';
+import { noteNameForClass, planPhrase } from './phrasePlanner';
 
 export type MelodyRhythm = 'style' | 'eighths' | 'syncopated' | 'triplets' | 'dotted' | 'long';
 
@@ -50,107 +51,106 @@ interface RhythmSlot {
   cadence?: boolean;
 }
 
-const rhythmTemplate = (
-  beats: number[],
-  durations: number[],
-  accents: number[],
-): RhythmSlot[] => beats.map((beat, index) => ({
-  beat,
-  durationBeats: durations[index],
-  accent: accents.includes(index),
-}));
+/**
+ * Ритмическая сетка такта для ритма, выбранного вручную.
 
-const SHUFFLE_RHYTHMS = [
-  rhythmTemplate([0, 0.75, 2, 3], [0.65, 0.28, 0.65, 0.85], [0, 2, 3]),
-  rhythmTemplate([0, 1, 2.25, 3.25], [0.8, 0.35, 0.55, 0.55], [0, 2]),
-  rhythmTemplate([0, 0.5, 1.5, 2.5], [0.65, 0.28, 0.5, 0.7], [0, 3]),
-  rhythmTemplate([0, 1.25, 2, 3], [0.75, 0.4, 0.65, 0.65], [0, 2, 3]),
-];
+ * В «стилевом» режиме ритм задаёт сама фигура из базы: у блюзового бокса
+ * это шатфл, у фанка — шестнадцатые, у панка — пульс. Здесь собрана сетка
+ * для ручного выбора ритма: доли и их длительности.
 
-function varyRhythmSlots(
-  slots: RhythmSlot[],
+ * @param resolvedRhythm разновидность ритма, вычисленная для стиля
+ * @param rhythm ритм, выбранный пользователем
+ * @param style правило стиля (плотность нот)
+ * @param beatsPerBar долей в такте
+ */
+function buildRhythmGrid(
+  resolvedRhythm: ReturnType<typeof resolveRhythm>,
+  rhythm: MelodyRhythm,
+  style: StyleRule,
   beatsPerBar: number,
-  minCount: number,
-  maxCount: number,
-  random: () => number,
 ): RhythmSlot[] {
-  const result = slots.map(slot => ({ ...slot }));
-  const weakSlots = result.filter(slot => !slot.accent && slot.beat > 0);
-  const variation = random();
+  const beatScale = beatsPerBar / 4;
 
-  if (variation < 0.25 && result.length > minCount && weakSlots.length > 0) {
-    const target = weakSlots[Math.floor(random() * weakSlots.length)];
-    result.splice(result.indexOf(target), 1);
-  } else if (variation < 0.65 && weakSlots.length > 0) {
-    const target = weakSlots[Math.floor(random() * weakSlots.length)];
-    const beatScale = beatsPerBar / 4;
-    const candidates = [target.beat - 0.25 * beatScale, target.beat + 0.25 * beatScale]
-      .filter(beat => beat > 0 && beat < beatsPerBar)
-      .filter(beat => result.every(slot => slot === target || Math.abs(slot.beat - beat) >= 0.2 * beatScale));
-    if (candidates.length > 0) {
-      target.beat = candidates[Math.floor(random() * candidates.length)];
-    }
-  } else if (result.length < maxCount) {
-    const beatScale = beatsPerBar / 4;
-    const candidates = [0.5, 1.5, 2.5, 3.5]
-      .map(beat => beat * beatScale)
-      .filter(beat => beat < beatsPerBar)
-      .filter(beat => result.every(slot => Math.abs(slot.beat - beat) >= 0.2 * beatScale));
-    if (candidates.length > 0) {
-      const beat = candidates[Math.floor(random() * candidates.length)];
-      result.push({ beat, durationBeats: 0.35 * beatScale, accent: false });
-    }
+  if (resolvedRhythm === 'shuffle') {
+    return [
+      { beat: 0, durationBeats: 0.7, accent: true },
+      { beat: 0.75, durationBeats: 0.28, accent: false },
+      { beat: 2, durationBeats: 0.7, accent: true },
+      { beat: 3, durationBeats: 0.7, accent: true },
+    ].map(slot => ({ ...slot, beat: slot.beat * beatScale, durationBeats: slot.durationBeats * beatScale }));
   }
 
-  return result.sort((left, right) => left.beat - right.beat);
-}
+  if (resolvedRhythm === 'syncopated') {
+    return [
+      { beat: 0, durationBeats: 0.35, accent: true },
+      { beat: 0.75, durationBeats: 0.25, accent: false },
+      { beat: 1.5, durationBeats: 0.35, accent: false },
+      { beat: 2, durationBeats: 0.35, accent: true },
+      { beat: 2.75, durationBeats: 0.25, accent: false },
+      { beat: 3.5, durationBeats: 0.35, accent: false },
+    ].map(slot => ({ ...slot, beat: slot.beat * beatScale, durationBeats: slot.durationBeats * beatScale }));
+  }
 
-const STYLE_RHYTHM_TEMPLATES: Record<FretLabGenre, RhythmSlot[][]> = {
-  Rock: [
-    rhythmTemplate([0, 1.5, 2.5, 3.25], [0.85, 0.65, 0.45, 0.55], [0, 2, 3]),
-    rhythmTemplate([0, 1, 2, 3.5], [0.75, 0.4, 0.75, 0.35], [0, 2]),
-    rhythmTemplate([0, 0.75, 2, 2.75], [0.65, 0.3, 0.75, 0.55], [0, 2]),
-    rhythmTemplate([0, 1.75, 2.5], [0.85, 0.45, 0.9], [0, 2]),
-  ],
-  'Hard Rock': [
-    rhythmTemplate([0, 1, 2, 3.25], [0.8, 0.42, 0.8, 0.5], [0, 2]),
-    rhythmTemplate([0, 0.75, 2, 3], [0.7, 0.3, 0.8, 0.65], [0, 2, 3]),
-    rhythmTemplate([0, 1.5, 2.5, 3.5], [0.8, 0.5, 0.7, 0.35], [0, 2]),
-    rhythmTemplate([0, 0.5, 2, 2.75, 3.5], [0.4, 0.35, 0.75, 0.3, 0.35], [0, 2]),
-  ],
-  Metal: [
-    rhythmTemplate([0, 0.75, 1.5, 2, 2.75, 3.5], [0.62, 0.22, 0.22, 0.62, 0.22, 0.22], [0, 3]),
-    rhythmTemplate([0, 0.5, 1.25, 2, 2.5, 3.25], [0.4, 0.25, 0.3, 0.65, 0.25, 0.4], [0, 3]),
-    rhythmTemplate([0, 0.75, 1.25, 2, 2.75, 3], [0.6, 0.2, 0.3, 0.6, 0.2, 0.55], [0, 3, 5]),
-    rhythmTemplate([0, 0.5, 1, 1.75, 2, 3.5], [0.5, 0.25, 0.35, 0.2, 0.65, 0.3], [0, 4]),
-  ],
-  'Thrash Metal': [
-    rhythmTemplate([0, 0.75, 1.5, 2, 2.75, 3.5], [0.62, 0.22, 0.22, 0.62, 0.22, 0.22], [0, 3]),
-    rhythmTemplate([0, 0.5, 1.25, 2, 2.5, 3.25], [0.4, 0.25, 0.3, 0.65, 0.25, 0.4], [0, 3]),
-    rhythmTemplate([0, 0.5, 1, 1.5, 2, 3], [0.5, 0.2, 0.25, 0.25, 0.6, 0.55], [0, 4, 5]),
-    rhythmTemplate([0, 0.75, 1.25, 2, 2.5, 3.5], [0.6, 0.2, 0.3, 0.6, 0.25, 0.3], [0, 3]),
-  ],
-  'Groove Metal': [
-    rhythmTemplate([0, 1.5, 2.25, 3], [0.75, 0.35, 0.45, 0.65], [0, 3]),
-    rhythmTemplate([0, 0.75, 2, 3.25], [0.65, 0.3, 0.75, 0.5], [0, 2]),
-    rhythmTemplate([0, 1.25, 2.5, 3], [0.8, 0.4, 0.5, 0.65], [0, 3]),
-    rhythmTemplate([0, 1.5, 2.25, 3.5], [0.7, 0.35, 0.5, 0.35], [0, 2]),
-  ],
-  Blues: SHUFFLE_RHYTHMS,
-  'Blues Rock': SHUFFLE_RHYTHMS,
-  Funk: [
-    rhythmTemplate([0, 0.75, 1.5, 2, 2.75, 3.5], [0.35, 0.25, 0.35, 0.35, 0.25, 0.35], [0, 3]),
-    rhythmTemplate([0, 0.5, 1.25, 2, 2.5, 3.25], [0.35, 0.2, 0.3, 0.35, 0.25, 0.4], [0, 3]),
-    rhythmTemplate([0, 1, 1.75, 2.5, 3, 3.5], [0.45, 0.25, 0.25, 0.35, 0.25, 0.3], [0, 3]),
-    rhythmTemplate([0, 0.75, 1.5, 2, 3, 3.25], [0.35, 0.25, 0.35, 0.35, 0.3, 0.25], [0, 3]),
-  ],
-  Classical: [
-    rhythmTemplate([0, 0.75, 1.5, 2.5, 3], [0.75, 0.35, 0.7, 0.4, 0.65], [0, 2, 4]),
-    rhythmTemplate([0, 1, 1.5, 2.5, 3.5], [0.85, 0.35, 0.6, 0.4, 0.35], [0, 3]),
-    rhythmTemplate([0, 0.5, 1.5, 2, 3], [0.4, 0.35, 0.75, 0.4, 0.8], [0, 2, 4]),
-    rhythmTemplate([0, 1, 2, 2.75, 3.5], [0.9, 0.65, 0.55, 0.3, 0.35], [0, 2]),
-  ],
-};
+  if (resolvedRhythm === 'triplets') {
+    return [0, 1, 2, 3].flatMap(beat => [
+      { beat, durationBeats: 0.28, accent: beat === 0 || beat === 2 },
+      { beat: beat + 2 / 3, durationBeats: 0.28, accent: false },
+    ]).map(slot => ({ ...slot, beat: slot.beat * beatScale, durationBeats: slot.durationBeats * beatScale }));
+  }
+
+  if (rhythm === 'eighths') {
+    return [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
+      .filter(beat => beat * beatScale < beatsPerBar)
+      .map((beat, index) => ({
+        beat: beat * beatScale,
+        durationBeats: 0.46 * beatScale,
+        accent: index % 2 === 0,
+      }));
+  }
+
+  if (rhythm === 'dotted') {
+    return [0, 0.75, 1, 1.75, 2, 2.75, 3, 3.75]
+      .filter(beat => beat * beatScale < beatsPerBar)
+      .map((beat, index) => ({
+        beat: beat * beatScale,
+        durationBeats: (index % 2 === 0 ? 0.68 : 0.22) * beatScale,
+        accent: index % 2 === 0,
+      }));
+  }
+
+  if (rhythm === 'long') {
+    return [
+      { beat: 0, durationBeats: 1.4, accent: true },
+      { beat: 2, durationBeats: 1.2, accent: true },
+    ].map(slot => ({ ...slot, beat: slot.beat * beatScale, durationBeats: slot.durationBeats * beatScale }));
+  }
+
+  if (style.melodyDensity === 'high') {
+    return [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
+      .filter(beat => beat * beatScale < beatsPerBar)
+      .map((beat, index) => ({
+        beat: beat * beatScale,
+        durationBeats: 0.42 * beatScale,
+        accent: index % 4 === 0,
+      }));
+  }
+
+  if (style.melodyDensity === 'medium') {
+    return [0, 1, 2, 2.75, 3.5]
+      .filter(beat => beat * beatScale < beatsPerBar)
+      .map((beat, index) => ({
+        beat: beat * beatScale,
+        durationBeats: (index === 4 ? 0.4 : 0.72) * beatScale,
+        accent: beat === 0 || beat === 2,
+      }));
+  }
+
+  return [
+    { beat: 0, durationBeats: 0.8, accent: true },
+    { beat: 1.5, durationBeats: 0.65, accent: false },
+    { beat: 3, durationBeats: 0.85, accent: true },
+  ].map(slot => ({ ...slot, beat: slot.beat * beatScale, durationBeats: slot.durationBeats * beatScale }));
+}
 
 interface BassPatternSlot {
   beat: number;
@@ -166,10 +166,6 @@ interface DrumGroove {
   ride?: number[];
 }
 
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const ENHARMONIC_MAP: Record<string, string> = {
-  Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#',
-};
 const GUITAR_OPEN_MIDI = [64, 59, 55, 50, 45, 40];
 
 /**
@@ -186,31 +182,6 @@ const NATURAL_HARMONIC_SEMITONES: Record<number, number> = {
   5: 24,
   7: 19,
   12: 12,
-};
-const MELODIC_CONTOURS = [
-  [1, -1, 2, -1, 1, 2, -2, -1],
-  [2, 1, -1, -2, 1, 2, -1, -2],
-  [-1, 2, 1, -1, 2, -2, 1, -1],
-  [1, 2, -1, 1, -2, -1, 2, -1],
-  [-2, 1, 1, 2, -1, -2, 1, 2],
-  [2, -2, 1, 1, -1, 2, -2, -1],
-  [-1, -2, 2, 1, -1, 2, 1, -2],
-  [1, -2, 1, 2, -1, 1, -2, 2],
-  [2, -1, -2, 1, 2, -1, 1, -2],
-  [-2, 2, -1, 1, 1, -2, 2, -1],
-  [1, 1, -2, 2, -1, 2, -1, -2],
-  [-1, 2, -2, 1, 2, -1, -2, 1],
-];
-const STYLE_CONTOUR_INDICES: Record<FretLabGenre, number[]> = {
-  Rock: [0, 1, 3],
-  'Hard Rock': [1, 3, 4, 5],
-  Metal: [4, 5, 7, 9],
-  'Thrash Metal': [5, 6, 8, 11],
-  'Groove Metal': [2, 4, 6, 9],
-  Blues: [0, 2, 8, 10],
-  'Blues Rock': [0, 3, 9, 10],
-  Funk: [2, 6, 7, 11],
-  Classical: [0, 2, 3, 7, 10],
 };
 
 function seededRandom(seed: number): () => number {
@@ -265,36 +236,6 @@ export function generateProgressionIndices(seed: number, chordCount: number, mod
   return template.map(degree => degree % count);
 }
 
-function normalizePitch(note: string): string {
-  const match = note.trim().match(/^[A-G](?:#|b)?/i);
-  if (!match) return '';
-  const pitch = match[0][0].toUpperCase() + match[0].slice(1);
-  return ENHARMONIC_MAP[pitch] ?? pitch;
-}
-
-function pitchClass(note: string): number {
-  return NOTE_NAMES.indexOf(normalizePitch(note));
-}
-
-function nearestScaleDegree(note: string, scale: string[]): number {
-  const noteClass = pitchClass(note);
-  if (noteClass < 0) return 0;
-
-  return scale.reduce((nearest, candidate, index) => {
-    const candidateClass = pitchClass(candidate);
-    const nearestClass = pitchClass(scale[nearest]);
-    const candidateDistance = Math.min(
-      (candidateClass - noteClass + 12) % 12,
-      (noteClass - candidateClass + 12) % 12,
-    );
-    const nearestDistance = Math.min(
-      (nearestClass - noteClass + 12) % 12,
-      (noteClass - nearestClass + 12) % 12,
-    );
-    return candidateDistance < nearestDistance ? index : nearest;
-  }, 0);
-}
-
 function resolveRhythm(genre: FretLabGenre, rhythm: MelodyRhythm): 'eighths' | 'syncopated' | 'triplets' | 'dotted' | 'long' | 'shuffle' {
   if (rhythm !== 'style') return rhythm;
 
@@ -304,53 +245,20 @@ function resolveRhythm(genre: FretLabGenre, rhythm: MelodyRhythm): 'eighths' | '
   return 'eighths';
 }
 
-function createRhythmSlots(beatsPerBar: number, rhythm: ReturnType<typeof resolveRhythm>): RhythmSlot[] {
-  const slots: RhythmSlot[] = [];
-  const add = (beat: number, durationBeats: number, accent: boolean) => {
-    if (beat >= beatsPerBar) return;
-    slots.push({ beat, durationBeats, accent });
-  };
-
-  if (rhythm === 'eighths') {
-    for (let step = 0; step < Math.ceil(beatsPerBar * 2); step++) {
-      add(step * 0.5, 0.46, step % 2 === 0);
-    }
-  } else if (rhythm === 'shuffle') {
-    for (let beat = 0; beat < beatsPerBar; beat++) {
-      add(beat, 0.62, true);
-      add(beat + 2 / 3, 0.29, false);
-    }
-  } else if (rhythm === 'triplets') {
-    for (let beat = 0; beat < beatsPerBar; beat++) {
-      add(beat, 0.29, true);
-      add(beat + 1 / 3, 0.29, false);
-      add(beat + 2 / 3, 0.29, false);
-    }
-  } else if (rhythm === 'dotted') {
-    for (let beat = 0; beat < beatsPerBar; beat++) {
-      add(beat, 0.68, true);
-      add(beat + 0.75, 0.22, false);
-    }
-  } else if (rhythm === 'syncopated') {
-    const beatScale = beatsPerBar / 4;
-    [0, 0.75, 1.5, 2, 2.75, 3.5].forEach((position, index) => {
-      add(position * beatScale, index % 2 === 0 ? 0.36 : 0.24, index === 0 || index === 3);
-    });
-  } else {
-    const step = beatsPerBar >= 4 ? 2 : beatsPerBar / 2;
-    for (let beat = 0; beat < beatsPerBar; beat += step) {
-      add(beat, Math.min(1.7, step * 0.88), beat === 0);
-    }
-  }
-
-  return slots;
-}
 
 /** Позиция ноты на грифе: струна (0 = высокая E), лад и MIDI-высота. */
 export interface GuitarPosition {
   string: number;
   fret: number;
   midi: number;
+}
+
+/** Кандидат аппликатуры с посчитанной базовой стоимостью. */
+interface PositionCandidate extends GuitarPosition {
+  /** Стоимость без учёта положения руки относительно прошлой ноты. */
+  baseCost: number;
+  /** Шаг по ладам относительно прошлой ноты (на той же струне). */
+  step: number;
 }
 
 /**
@@ -368,45 +276,38 @@ function comfortCost(fret: number): number {
 }
 
 /**
- * Выбор аппликатуры для очередной ноты.
+ * Позиция для точной MIDI-высоты.
  *
- * Живой игрок не «ищет» позицию заново на каждой ноте: он держит руку на
- * позиции и по возможности берёт следующую ноту на **той же струне** —
- * так линия остаётся связной и появляются легато (хаммер-он / пул-офф).
- * Поэтому варианты на прежней струне получают бонус, тем больший, чем
- * меньше шаг по ладам. Но бонус не бесконечен: если позиция ушла слишком
- * высоко, рука переезжает на другую струну — так она играет, а не ползёт
- * вверх по грифу.
+ * Когда высоту задаёт фигура из базы, нота должна прозвучать ровно на
+ * указанной высоте — выбор струны не должен её менять. Выбирается та
+ * струна, на которой играть удобнее всего.
  */
-function chooseGuitarPosition(note: string, previous: GuitarPosition | null): GuitarPosition {
-  const targetClass = pitchClass(note);
-  const candidates: Array<GuitarPosition & { baseCost: number; step: number }> = [];
+function chooseGuitarPositionForMidi(midi: number, previous: GuitarPosition | null): GuitarPosition {
+  const candidates: PositionCandidate[] = [];
 
   GUITAR_OPEN_MIDI.forEach((openMidi, string) => {
-    for (let fret = 0; fret <= 18; fret++) {
-      const midi = openMidi + fret;
-      if (midi < 55 || midi > 81 || midi % 12 !== targetClass) continue;
-
-      const previousMidi = previous?.midi ?? null;
-      const motionCost = previousMidi === null ? Math.abs(midi - 67) * 0.35 : Math.abs(midi - previousMidi);
-      const leap = previousMidi === null ? 0 : Math.abs(midi - previousMidi);
-      const leapCost = leap <= 7 ? 0 : leap <= 12 ? (leap - 7) * 4 : 30 + (leap - 12) * 8;
-      const positionCost = Math.abs(fret - 7) * 0.08;
-      // Открытая струна звучит иначе, чем зажатая, и рвёт легато —
-      // в мелодической линии её почти не используют, поэтому штрафуем.
-      const openStringCost = fret === 0 ? 3 : 0;
-      const step = previous === null ? 0 : fret - previous.fret;
-
-      candidates.push({
-        string,
-        fret,
-        midi,
-        baseCost: motionCost + leapCost + positionCost + openStringCost + comfortCost(fret),
-        step,
-      });
-    }
+    const fret = midi - openMidi;
+    if (fret < 0 || fret > 18) return;
+    candidates.push({
+      string,
+      fret,
+      midi,
+      baseCost: Math.abs(fret - 7) * 0.08 + (fret === 0 ? 3 : 0) + comfortCost(fret),
+      step: previous === null ? 0 : fret - previous.fret,
+    });
   });
 
+  return pickBestPosition(candidates, previous);
+}
+
+/**
+ * Выбор лучшей позиции из кандидатов с учётом удержания позиции.
+ *
+ * Кандидат на прежней струне получает бонус, тем больший, чем меньше шаг
+ * по ладам: так фраза остаётся связной и появляется легато. Но бонус не
+ * бесконечен — неудобная позиция всё же уступает удобной.
+ */
+function pickBestPosition(candidates: PositionCandidate[], previous: GuitarPosition | null): GuitarPosition {
   if (candidates.length === 0) {
     return { string: 2, fret: 0, midi: GUITAR_OPEN_MIDI[2] };
   }
@@ -455,28 +356,6 @@ function chooseGuitarPosition(note: string, previous: GuitarPosition | null): Gu
   return { string: best.string, fret: best.fret, midi: best.midi };
 }
 
-function pickChordTone(notes: string[], previous: GuitarPosition | null, random: () => number): string {
-  const tones = notes.map(normalizePitch).filter(note => pitchClass(note) >= 0);
-  if (tones.length === 0) return 'C';
-
-  const previousMidi = previous?.midi ?? null;
-  const candidates = tones.map(note => ({
-    note,
-    distance: previousMidi === null
-      ? Math.abs(chooseGuitarPosition(note, null).midi - 67)
-      : Math.abs(chooseGuitarPosition(note, previous).midi - previousMidi),
-  }));
-  const weights = candidates.map(candidate => 1 / (1 + candidate.distance * 0.12));
-  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
-  let choice = random() * totalWeight;
-
-  for (let index = 0; index < candidates.length; index++) {
-    choice -= weights[index];
-    if (choice <= 0) return candidates[index].note;
-  }
-
-  return candidates[candidates.length - 1].note;
-}
 
 function durationName(durationBeats: number): string {
   if (durationBeats <= 0.3) return '16n';
@@ -485,6 +364,48 @@ function durationName(durationBeats: number): string {
   if (durationBeats <= 1.2) return '4n';
   if (durationBeats <= 2.1) return '2n';
   return '1n';
+}
+
+/**
+ * Пауза короче этого — не пауза, а связка.
+ *
+ * Живой музыкант не поднимает палец заранее: короткая пауза между нотами
+ * означает, что нота просто держится дольше. Более длинные паузы остаются
+ * паузами — это «вдох» перед следующей мыслью.
+ */
+const LEGATO_GAP = 0.3;
+
+/**
+ * Закрывает малые паузы внутри фразы.
+ *
+ * Пауза до 0.3 доли поглощается: предыдущая нота держится до начала
+ * следующей. Так фраза звучит слитно, а в нотации не появляется
+ * «дыр» между нотами.
+ */
+function closeSmallGaps(
+  events: GeneratedMelodyEvent[],
+  fromIndex: number,
+  threshold: number,
+): void {
+  let held: GeneratedMelodyEvent | undefined;
+
+  for (let index = fromIndex; index < events.length; index++) {
+    const event = events[index];
+    if (event.isRest) {
+      held = undefined;
+      continue;
+    }
+    if (!held) {
+      held = event;
+      continue;
+    }
+    const gap = event.beatStart - (held.beatStart + held.durationBeats);
+    if (gap > 0 && gap <= threshold) {
+      held.durationBeats += gap;
+      held.duration = durationName(held.durationBeats);
+    }
+    held = event;
+  }
 }
 
 const TECHNIQUE_ARTICULATIONS: Record<GuitarTechnique['type'], NonNullable<MelodyBeatEvent['articulation']>> = {
@@ -517,33 +438,22 @@ function addTechnique(event: GeneratedMelodyEvent, technique: GuitarTechnique): 
 }
 
 /**
- * Питч-классы гаммы тональности — чтобы проверять, что приём попадает
- * в гармонию, а не просто висит на ноте.
- */
-function getModePitchClasses(key: string, mode: string): Set<number> {
-  const root = pitchClass(key);
-  if (root < 0) return new Set();
-  const intervals = MODE_INTERVALS[mode as Mode] ?? MODE_INTERVALS.major;
-  return new Set(intervals.map(interval => (root + interval) % 12));
-}
-
-/**
  * Назначение приёмов.
  *
- * Приём ставится только там, где он физически возможен и музыкально
- * оправдан:
+ * Остались только те приёмы, которые **честно звучат**: нота играется на
+ * своей высоте, а приём — это способ её взять. Бенд, слайд и вибрато
+ * убраны: на семпле гитары их не сыграть (частоту семпла не тянуть),
+ * и синтетическая имитация звучала «не по гитаре». Их место занимают
+ * настоящие приёмы:
  *
- *  - **вибрато** — на длинных нотах (от четверти и дольше). На коротких
- *    нотах вибрато превращается в треск, поэтому чем короче нота, тем
- *    меньше шанс;
- *  - **хаммер-он / пул-офф** — та же струна, шаг 1–4 лада, целевая нота
- *    входит в гамму. Целая и малая терция — самые естественные шаги;
- *  - **слайд** — та же струна, шаг 2–7 ладов, обе ноты в гамме;
- *  - **бенд** — лад от 5-го, нота длинная, а цель бенда (на тон или
- *    полутон выше) попадает в гамму или в аккорд.
+ *  - **хаммер-он / пул-офф** — та же струна, шаг 1–4 лада, нота без паузы
+ *    перед собой. Целая и малая терция — самые естественные шаги;
+ *  - **гармоника** — натуральная (3, 4, 5, 7, 12 лад) или искусственная;
+ *  - **palm-mute** — приглушение ладонью на низких струнах.
  *
  * Приёмов «ради процента» не бывает: если подходящей ноты нет — приёма
- * нет. Это лучше, чем декоративные слайды из несуществующих нот.
+ * нет. Добор техник — только честная нотация легато (слив между нотами
+ * на одной струне).
  */
 function applyMelodyTechniques(
   events: GeneratedMelodyEvent[],
@@ -568,7 +478,6 @@ function applyMelodyTechniques(
   let previous: GeneratedMelodyEvent | undefined;
   const beatsPerBar = Math.max(1, arrangement.timeSignature.beats);
   const phraseBeats = beatsPerBar * style.phraseLengthBars;
-  const scaleClasses = getModePitchClasses(arrangement.key, arrangement.mode);
 
   for (const event of result) {
     if (event.isRest || event.fret === null) {
@@ -577,24 +486,8 @@ function applyMelodyTechniques(
     }
 
     const midi = GUITAR_OPEN_MIDI[event.string] + event.fret;
-    const previousMidi = previous && previous.fret !== null
-      ? GUITAR_OPEN_MIDI[previous.string] + previous.fret
-      : null;
-    const noteClass = midi % 12;
-    const isScaleTone = scaleClasses.has(noteClass);
 
-    // ── Вибрато: чем длиннее нота, тем естественнее вибрато ──────────────
-    if (event.articulation === 'vibrato') {
-      addTechnique(event, { type: 'vibrato', depth: 0.3, rate: 5.4 });
-    } else if (event.durationBeats >= 1.5 && random() < probabilities.vibrato) {
-      addTechnique(event, { type: 'vibrato', depth: 0.28, rate: 5.2 });
-    } else if (event.durationBeats >= 0.75 && random() < probabilities.vibrato * 0.55) {
-      addTechnique(event, { type: 'vibrato', depth: 0.24, rate: 5 });
-    } else if (event.durationBeats >= 0.5 && random() < probabilities.vibrato * 0.25) {
-      addTechnique(event, { type: 'vibrato', depth: 0.2, rate: 5 });
-    }
-
-    // ── Легато по одной струне: хаммер-он, пул-офф, слайд ────────────────
+    // ── Легато по одной струне: хаммер-он, пул-офф ────────────────────────
     // Легато возможно, только если предыдущая нота ещё звучит: пауза или
     // рест означают новую щипку, а не хаммер-он.
     const continues = previous !== undefined
@@ -603,54 +496,12 @@ function applyMelodyTechniques(
     if (previous && previous.fret !== null && previous.string === event.string && continues) {
       const fretDelta = event.fret - previous.fret;
       const interval = Math.abs(fretDelta);
-      const bothInScale = previousMidi !== null
-        && isScaleTone
-        && scaleClasses.has(previousMidi % 12);
-
-      // Хаммер-он / пул-офф — шаг 1–4 лада по той же струне.
-      const legatoChance = interval >= 1 && interval <= 4 && isScaleTone
-        ? probabilities.legato * LEGATO_CHANCE_BY_INTERVAL[interval]
-        : 0;
-      // Слайд — палец скользит по ладам: 2–7 ладов, обе ноты в гамме.
-      const slideChance = interval >= 2 && interval <= 7 && bothInScale
-        ? probabilities.slide
-        : 0;
-
-      if (legatoChance > 0 && random() < legatoChance) {
-        addTechnique(event, { type: fretDelta > 0 ? 'hammer-on' : 'pull-off' });
-        addTechnique(event, { type: 'legato' });
-      } else if (slideChance > 0 && previousMidi !== null && random() < slideChance) {
-        addTechnique(event, { type: 'slide', fromMidi: previousMidi, toMidi: midi });
-      }
-    }
-
-    // ── Бенд: цель бенда должна звучать в гармонии ───────────────────────
-    const chord = arrangement.chords.find(item =>
-      item.beatStart <= event.beatStart &&
-      item.beatStart + item.durationBeats > event.beatStart,
-    );
-    const chordTones = chord?.notes.map(normalizePitch) ?? [];
-    const isChordTone = chordTones.some(note => pitchClass(note) === noteClass);
-    const bendChance = style.bendUsage === 'frequent'
-      ? probabilities.bend
-      : style.bendUsage === 'rare'
-        ? probabilities.bend * 0.25
-        : 0;
-    if (bendChance > 0 && event.fret >= 5 && event.fret <= 15 && event.durationBeats >= 0.5) {
-      // Классика: бенд делают с 5-го лада и выше; чаще на тон, реже на полутон
-      const amount = random() < 0.75 ? 2 : 1;
-      const targetClass = (noteClass + amount) % 12;
-      const targetIsScaleTone = scaleClasses.has(targetClass);
-      const targetIsChordTone = chordTones.some(note => pitchClass(note) === targetClass);
-      // Цель бенда должна звучать в гармонии, а сама нота — быть её частью
-      // либо вести в неё.
-      const landsInHarmony = targetIsScaleTone || targetIsChordTone;
-      if (
-        landsInHarmony &&
-        (isChordTone || targetIsChordTone) &&
-        random() < bendChance
-      ) {
-        addTechnique(event, { type: 'bend', amount, direction: 'up' });
+      if (interval >= 1 && interval <= 4) {
+        const chance = probabilities.legato * LEGATO_CHANCE_BY_INTERVAL[interval];
+        if (random() < chance) {
+          addTechnique(event, { type: fretDelta > 0 ? 'hammer-on' : 'pull-off' });
+          addTechnique(event, { type: 'legato' });
+        }
       }
     }
 
@@ -672,9 +523,9 @@ function applyMelodyTechniques(
     }
 
     if (
-      ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal'].includes(arrangement.genre) &&
-      event.string >= 4 &&
-      midi <= 62 &&
+      ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Punk Rock'].includes(arrangement.genre) &&
+      event.string >= 3 &&
+      midi <= 64 &&
       event.durationBeats <= 1 &&
       random() < probabilities['palm-mute']
     ) {
@@ -682,24 +533,6 @@ function applyMelodyTechniques(
     }
 
     previous = event;
-  }
-
-  if (style.bendUsage === 'frequent' && !soundingNotes.some(event =>
-    event.techniques?.some(technique => technique.type === 'bend'),
-  )) {
-    // Блюз без бенда — не блюз: ищем ноту, где бенд попадёт в гармонию
-    const bendCandidates = soundingNotes.filter(event =>
-      event.fret !== null &&
-      event.fret >= 5 &&
-      event.durationBeats >= 0.5 &&
-      arrangement.chords.some(chord =>
-        chord.beatStart <= event.beatStart &&
-        chord.beatStart + chord.durationBeats > event.beatStart &&
-        chord.notes.some(note => normalizePitch(note) === event.pitch),
-      ),
-    );
-    const target = bendCandidates[Math.floor(random() * bendCandidates.length)];
-    if (target) addTechnique(target, { type: 'bend', amount: 2, direction: 'up' });
   }
 
   if (arrangement.genre === 'Classical' && !soundingNotes.some(event =>
@@ -714,32 +547,19 @@ function applyMelodyTechniques(
     });
   }
 
-  if (arrangement.genre === 'Classical' && !soundingNotes.some(event =>
-    event.techniques?.some(technique => technique.type === 'slide'),
-  )) {
-    // Слайд — только с реальной предыдущей ноты на той же струне
-    for (const event of soundingNotes) {
-      const index = soundingNotes.indexOf(event);
-      const previousNote = index > 0 ? soundingNotes[index - 1] : undefined;
-      if (!previousNote || previousNote.fret === null || previousNote.string !== event.string) continue;
-      const interval = Math.abs((event.fret ?? 0) - previousNote.fret);
-      if (interval < 2 || interval > 7) continue;
-      const previousMidi = GUITAR_OPEN_MIDI[previousNote.string] + previousNote.fret;
-      addTechnique(event, { type: 'slide', fromMidi: previousMidi, toMidi: GUITAR_OPEN_MIDI[event.string] + (event.fret ?? 0) });
-      break;
-    }
-  }
-
-  // Добор техник — только осмысленными: вибрато на нотах, которые
-  // действительно тянутся. Никаких искусственных слайдов.
+  // Добор техник — только честной нотацией: слив (легато) между нотами
+  // на одной струне. Никаких выдуманных приёмов.
   const targetCount = Math.ceil(soundingNotes.length * minimumRatio);
   let notesWithTechniques = soundingNotes.filter(event => (event.techniques?.length ?? 0) > 0).length;
-  for (const event of soundingNotes) {
-    if (notesWithTechniques >= targetCount) break;
+  for (let index = 1; index < soundingNotes.length && notesWithTechniques < targetCount; index++) {
+    const event = soundingNotes[index];
+    const previousNote = soundingNotes[index - 1];
     if ((event.techniques?.length ?? 0) > 0) continue;
-    if (event.durationBeats < 0.5) continue;
+    if (event.isRest || event.fret === null || previousNote.fret === null) continue;
+    if (previousNote.string !== event.string) continue;
+    if (event.beatStart - (previousNote.beatStart + previousNote.durationBeats) > 0.02) continue;
 
-    addTechnique(event, { type: 'vibrato', depth: 0.24, rate: 5 });
+    addTechnique(event, { type: 'legato' });
     notesWithTechniques++;
   }
 
@@ -760,332 +580,117 @@ export function generateMelodyEvents(
   const resolvedRhythm = resolveRhythm(arrangement.genre, rhythm);
   const events: GeneratedMelodyEvent[] = [];
   let previousPosition: GuitarPosition | null = null;
-  let previousScaleIndex = -1;
+  let previousMidi: number | null = null;
 
-  const getChordAt = (bar: number, beat = 0) => {
-    const absoluteBeat = bar * beatsPerBar + beat;
-    return arrangement.chords.find(chord =>
-      chord.beatStart <= absoluteBeat &&
-      chord.beatStart + chord.durationBeats > absoluteBeat,
-    ) ?? arrangement.chords[Math.min(bar, Math.max(0, arrangement.chords.length - 1))];
-  };
+  // Ритмическая сетка такта. Если игрок выбрал ритм вручную — он главный,
+  // а фигуры базы дают только высоты. В «стилевом» режиме ритм задаёт
+  // сама фигура: у блюзового бокса это шатфл, у фанка — шестнадцатые.
+  const slotsForBar = rhythm === 'style'
+    ? undefined
+    : () => buildRhythmGrid(resolvedRhythm, rhythm, style, beatsPerBar);
 
   const phraseLength = style.phraseLengthBars;
-  let motifContour: number[] | null = null;
-  let contrastContour: number[] | null = null;
-  let motifRotation = 0;
-  let lastMotifIndex = -1;
-  for (let phraseIndex = 0, phraseStart = 0; phraseStart < arrangement.bars; phraseIndex++, phraseStart += phraseLength) {
-    const phraseBars = Math.min(phraseLength, arrangement.bars - phraseStart);
-    const contourChoices = STYLE_CONTOUR_INDICES[arrangement.genre];
-    const formPosition = phraseIndex % 4;
-    if (formPosition === 0 || !motifContour || !contrastContour) {
-      // Не повторяем один и тот же контур два раза подряд: иначе четыре
-      // такта звучат как одна и та же мелодия, перенесённая по кругу.
-      const available = contourChoices.filter(index => index !== lastMotifIndex);
-      const pool = available.length > 0 ? available : contourChoices;
-      const motifIndex = pool[Math.floor(random() * pool.length)];
-      lastMotifIndex = motifIndex;
-      const contrastChoices = contourChoices.filter(index => index !== motifIndex);
-      motifContour = MELODIC_CONTOURS[motifIndex];
-      contrastContour = MELODIC_CONTOURS[
-        contrastChoices[Math.floor(random() * contrastChoices.length)] ?? motifIndex
-      ];
-      motifRotation = Math.floor(random() * motifContour.length);
-    }
-    const contour = formPosition === 2
-      ? contrastContour
-      : formPosition === 1
-        ? motifContour.map((step, index) => index % 3 === 2 ? -step : step)
-        : formPosition === 3
-          ? motifContour.map((step, index) => index % 4 === 3 ? -step : step)
-          : motifContour;
-    const answerContour = [...contour].reverse().map(step => -step);
-    const contourRotation = motifRotation;
-    const rhythmTemplates = STYLE_RHYTHM_TEMPLATES[arrangement.genre];
-    const rhythmPatternRotation = rhythm === 'style'
-      ? Math.floor(random() * rhythmTemplates.length)
-      : 0;
+  const phraseCount = Math.ceil(arrangement.bars / phraseLength);
 
-    const questionBars = Math.max(1, Math.floor(phraseBars / 2));
-    for (let barOffset = 0; barOffset < phraseBars; barOffset++) {
-      const bar = phraseStart + barOffset;
-      const barStart = bar * beatsPerBar;
-      const isAnswer = barOffset >= questionBars;
-      const isPhraseEnd = barOffset === phraseBars - 1;
-      const barChord = getChordAt(bar);
-      const chordTones = barChord?.notes?.length
-        ? barChord.notes.map(normalizePitch).filter(note => pitchClass(note) >= 0)
-        : [normalizePitch(arrangement.key) || 'C'];
+  for (let phraseIndex = 0; phraseIndex < phraseCount; phraseIndex++) {
+    const phraseStartBar = phraseIndex * phraseLength;
+    const phraseBars = Math.min(phraseLength, arrangement.bars - phraseStartBar);
+    const phraseStartBeat = phraseStartBar * beatsPerBar;
+    const phraseEndBeat = (phraseStartBar + phraseBars) * beatsPerBar;
+    const hasFollowingPhrase = phraseStartBar + phraseBars < arrangement.bars;
+    // Пауза между фразами — «вдох» перед следующей мыслью.
+    const pauseBeats = hasFollowingPhrase ? style.pauseAfterPhraseBeats : 0;
 
-      let slots: RhythmSlot[];
-      if (rhythm === 'style') {
-        const pattern = rhythmTemplates[(rhythmPatternRotation + barOffset) % rhythmTemplates.length];
-        const beatScale = beatsPerBar / 4;
-        slots = pattern.map(slot => ({
-          ...slot,
-          beat: slot.beat * beatScale,
-          durationBeats: slot.durationBeats * beatScale,
-        }));
-      } else if (resolvedRhythm === 'shuffle') {
-        slots = [
-          { beat: 0, durationBeats: 0.7, accent: true },
-          { beat: 0.75, durationBeats: 0.28, accent: false },
-          { beat: 2, durationBeats: 0.7, accent: true },
-          { beat: 3, durationBeats: 0.7, accent: true },
-        ];
-      } else if (resolvedRhythm === 'syncopated') {
-        slots = [
-          { beat: 0, durationBeats: 0.35, accent: true },
-          { beat: 0.75, durationBeats: 0.25, accent: false },
-          { beat: 1.5, durationBeats: 0.35, accent: false },
-          { beat: 2, durationBeats: 0.35, accent: true },
-          { beat: 2.75, durationBeats: 0.25, accent: false },
-          { beat: 3.5, durationBeats: 0.35, accent: false },
-        ];
-      } else if (resolvedRhythm === 'triplets') {
-        slots = [0, 1, 2, 3].flatMap(beat => [
-          { beat, durationBeats: 0.28, accent: beat === 0 || beat === 2 },
-          { beat: beat + 2 / 3, durationBeats: 0.28, accent: false },
-        ]);
-      } else if (rhythm === 'eighths') {
-        slots = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((beat, index) => ({
-          beat,
-          durationBeats: 0.46,
-          accent: index % 2 === 0,
-        }));
-      } else if (rhythm === 'dotted') {
-        slots = [0, 0.75, 1, 1.75, 2, 2.75, 3, 3.75].map((beat, index) => ({
-          beat,
-          durationBeats: index % 2 === 0 ? 0.68 : 0.22,
-          accent: index % 2 === 0,
-        }));
-      } else if (rhythm === 'long') {
-        slots = [
-          { beat: 0, durationBeats: 1.4, accent: true },
-          { beat: 2, durationBeats: 1.2, accent: true },
-        ];
-      } else if (style.melodyDensity === 'high') {
-        slots = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((beat, index) => ({
-          beat,
-          durationBeats: 0.42,
-          accent: index % 4 === 0,
-        }));
-      } else if (style.melodyDensity === 'medium') {
-        slots = [0, 1, 2, 2.75, 3.5].map((beat, index) => ({
-          beat,
-          durationBeats: index === 4 ? 0.4 : 0.72,
-          accent: beat === 0 || beat === 2,
-        }));
-      } else {
-        slots = [
-          { beat: 0, durationBeats: 0.8, accent: true },
-          { beat: 1.5, durationBeats: 0.65, accent: false },
-          { beat: 3, durationBeats: 0.85, accent: true },
-        ];
-      }
+    const planned = planPhrase({
+      genre: arrangement.genre,
+      style,
+      scale: safeScale,
+      chords: arrangement.chords,
+      beatsPerBar,
+      phraseStartBeat,
+      phraseEndBeat,
+      pauseBeats,
+      isAnswer: phraseIndex % 2 === 1,
+      isFinal: phraseIndex === phraseCount - 1,
+      previousMidi,
+      homeFret: previousPosition?.fret ?? 7,
+      maxNotesPerBar: style.melodyDensityPerBar.max,
+      slotsForBar,
+      random,
+    });
 
-      const minCount = style.melodyDensityPerBar.min;
-      const maxCount = style.melodyDensityPerBar.max;
-      slots = slots.slice(0, Math.max(minCount, Math.min(maxCount, slots.length)));
-      if (rhythm === 'style') {
-        slots = varyRhythmSlots(slots, beatsPerBar, minCount, Math.min(maxCount, 6), random);
-      }
-      const hasFollowingPhrase = phraseStart + phraseBars < arrangement.bars;
-      const pauseBeats = isPhraseEnd && hasFollowingPhrase
-        ? Math.min(style.pauseAfterPhraseBeats, beatsPerBar)
-        : 0;
-      const phraseEndBeat = beatsPerBar - pauseBeats;
-      if (isPhraseEnd) {
-        slots = slots.filter(slot => slot.beat < phraseEndBeat);
-        const lastSlot = slots[slots.length - 1];
-        const cadenceStart = Math.max(0, phraseEndBeat - Math.min(0.75, phraseEndBeat / 2));
-        if (lastSlot && lastSlot.beat > cadenceStart) {
-          lastSlot.beat = cadenceStart;
-          lastSlot.durationBeats = phraseEndBeat - cadenceStart;
-        }
-      }
+    const phraseEventStart = events.length;
 
-      slots.forEach((slot, slotIndex) => {
-        const strongBeat = slot.beat === 0 || slot.beat === 2;
-        const isCadence = isPhraseEnd && slotIndex === slots.length - 1;
-        let note: string;
+    planned.forEach(note => {
+      const position = chooseGuitarPositionForMidi(note.midi, previousPosition);
+      previousPosition = position;
+      previousMidi = note.midi;
 
-        if (strongBeat || isCadence) {
-          const tones = chordTones.length > 0 ? chordTones : [safeScale[0]];
-          if (isCadence) {
-            const rootTone = tones[0];
-            note = rootTone;
-          } else {
-            note = pickChordTone(tones, previousPosition, random);
-          }
-        } else {
-          const selectedContour = isAnswer ? answerContour : contour;
-          const contourIndex = (slotIndex + barOffset * 2 + contourRotation) % selectedContour.length;
-          const preferredStep = selectedContour[contourIndex];
-          if (previousScaleIndex < 0) {
-            previousScaleIndex = nearestScaleDegree(chordTones[0], safeScale);
-          }
-          const stepDirection = preferredStep >= 0 ? 1 : -1;
-          const contourStep = Math.abs(preferredStep) <= 1 ? 1 : 2;
-          const expandedStep = contourStep + (random() < (formPosition === 2 ? 0.38 : 0.24) ? 1 : 0);
-          const candidateIndices = [
-            previousScaleIndex + stepDirection * expandedStep,
-            previousScaleIndex + stepDirection * contourStep,
-            previousScaleIndex + stepDirection,
-            previousScaleIndex - stepDirection,
-            previousScaleIndex,
-          ].map(index => (index + safeScale.length) % safeScale.length);
-          const uniqueCandidates = candidateIndices.filter((index, candidateIndex) =>
-            candidateIndices.indexOf(index) === candidateIndex,
-          );
-          const candidateWeights = [5, 3.2, 1.8, 0.9, 0.25];
-          const previousMidi = previousPosition?.midi ?? null;
-          const weightedCandidates = uniqueCandidates
-            .map(index => ({
-              index,
-              movement: previousMidi === null
-                ? 0
-                : Math.abs(chooseGuitarPosition(safeScale[index], previousPosition).midi - previousMidi),
-              rank: candidateIndices.indexOf(index),
-            }))
-            .filter(candidate => candidate.movement <= (expandedStep > contourStep ? 9 : 7))
-            .map(candidate => ({
-              ...candidate,
-              // Лёгкий разброс весов: живой музыкант не идёт по гамме
-              // абсолютно ровно, поэтому соседняя ступень изредка
-              // обгоняет «идеальную».
-              weight: (candidateWeights[candidate.rank] / (1 + candidate.movement * 0.08))
-                * (0.65 + random() * 0.7),
-            }));
-          const totalWeight = weightedCandidates.reduce((sum, candidate) => sum + candidate.weight, 0);
-          let choice = random() * totalWeight;
-          let chosenIndex = weightedCandidates[0]?.index ?? candidateIndices[0];
-          for (const candidate of weightedCandidates) {
-            choice -= candidate.weight;
-            if (choice <= 0) {
-              chosenIndex = candidate.index;
-              break;
-            }
-          }
+      const phraseProgress = (note.beatStart - phraseStartBeat)
+        / Math.max(1, phraseEndBeat - phraseStartBeat);
+      const dynamicArc = phraseProgress <= 0.65
+        ? 0.7 + 0.3 * (phraseProgress / 0.65)
+        : 1 - 0.3 * ((phraseProgress - 0.65) / 0.35);
+      const baseVelocity = note.accent ? 0.82 : 0.62;
 
-          if (previousPosition !== null) {
-            const chosenMidi = chooseGuitarPosition(safeScale[chosenIndex], previousPosition).midi;
-            if (Math.abs(chosenMidi - previousPosition.midi) > 9) {
-              chosenIndex = candidateIndices.find(index =>
-                Math.abs(chooseGuitarPosition(safeScale[index], previousPosition).midi - previousPosition.midi) <= 7,
-              ) ?? chosenIndex;
-            }
-          }
-          previousScaleIndex = chosenIndex;
-          note = safeScale[chosenIndex];
-        }
-
-        const position = chooseGuitarPosition(note, previousPosition);
-        previousPosition = position;
-        const scaleIndex = safeScale.findIndex(candidate => normalizePitch(candidate) === normalizePitch(note));
-        if (scaleIndex >= 0) previousScaleIndex = scaleIndex;
-        const rawDuration = slot.durationBeats;
-        const melodicDuration = rhythm === 'triplets'
-          ? Math.min(0.42, rawDuration)
-          : Math.max(0.5, rawDuration);
-        const availableDuration = Math.max(
-          0.25,
-          (isPhraseEnd ? phraseEndBeat : beatsPerBar) - slot.beat,
-        );
-        const durationBeats = Math.min(
-          Math.max(0.5, melodicDuration),
-          availableDuration,
-        );
-
-        let articulation: GeneratedMelodyEvent['articulation'] = 'none';
-        if (isCadence && style.vibratoOnPhraseEnd) {
-          articulation = 'vibrato';
-        }
-
-        const phraseProgress = (barOffset + slot.beat / beatsPerBar) / phraseBars;
-        const dynamicArc = phraseProgress <= 0.65
-          ? 0.7 + 0.3 * (phraseProgress / 0.65)
-          : 1 - 0.3 * ((phraseProgress - 0.65) / 0.35);
-        const baseVelocity = isCadence ? 0.94 : slot.accent ? 0.82 : 0.62;
-
-        events.push({
-          track: 'melody',
-          pitch: normalizePitch(note) || safeScale[0],
-          string: position.string,
-          fret: position.fret,
-          isRest: false,
-          beatStart: barStart + slot.beat,
-          durationBeats,
-          velocity: Math.max(0.35, baseVelocity * dynamicArc),
-          articulation,
-          accent: slot.accent || isCadence,
-          duration: durationName(durationBeats),
-        });
+      events.push({
+        track: 'melody',
+        pitch: noteNameForClass(note.pitchClass),
+        string: position.string,
+        fret: position.fret,
+        isRest: false,
+        beatStart: note.beatStart,
+        durationBeats: note.durationBeats,
+        velocity: Math.max(0.35, baseVelocity * dynamicArc),
+        articulation: 'none',
+        accent: note.accent,
+        duration: durationName(note.durationBeats),
       });
+    });
 
-      if (isPhraseEnd && hasFollowingPhrase) {
-        const restBeat = barStart + phraseEndBeat;
-        const lastBeforeRest = events
-          .filter(event => event.track === 'melody' && event.beatStart < restBeat)
-          .sort((left, right) => right.beatStart - left.beatStart)[0];
-        if (lastBeforeRest) {
-          const remaining = restBeat - lastBeforeRest.beatStart;
-          lastBeforeRest.durationBeats = Math.max(0.25, remaining);
-          lastBeforeRest.duration = durationName(lastBeforeRest.durationBeats);
-        }
+    // Связываем фразу: живой музыкант не поднимает палец заранее, поэтому
+    // малые паузы закрываются — нота держится до начала следующей. Паузы
+    // длиннее остаются: это «вдох» перед следующей мыслью.
+    closeSmallGaps(events, phraseEventStart, LEGATO_GAP);
+
+    if (hasFollowingPhrase && pauseBeats > 0) {
+      // «Вдох» начинается сразу после последней ноты фразы: между концом
+      // фразы и паузой не должно быть мёртвой тишины.
+      const contentEnd = events.slice(phraseEventStart).reduce(
+        (end, event) => Math.max(end, event.beatStart + event.durationBeats),
+        phraseStartBeat,
+      );
+      const restStart = Math.min(phraseEndBeat - 0.01, contentEnd);
+      const restDuration = phraseEndBeat - restStart;
+
+      if (restDuration > 0.01) {
         events.push({
           track: 'melody',
           pitch: safeScale[0],
           string: 2,
           fret: null,
           isRest: true,
-          beatStart: restBeat,
-          durationBeats: pauseBeats,
+          beatStart: restStart,
+          durationBeats: restDuration,
           velocity: 0,
           articulation: 'none',
           accent: false,
-          duration: durationName(pauseBeats),
+          duration: durationName(restDuration),
         });
-        // Фраза закончилась — рука может переехать на новую позицию.
-        previousPosition = null;
       }
     }
   }
 
-  // Связываем фразу: живой музыкант не поднимает палец заранее, нота
-  // держится до начала следующей. Небольшие паузы закрываем — так фраза
-  // звучит связной, а не «расставленной долбёжкой», и появляется легато.
-  // Паузы длиннее 0.3 доли остаются: это «вдох» перед следующей мыслью.
-  const LEGATO_GAP = 0.3;
-  let held: GeneratedMelodyEvent | undefined;
-  events.forEach(event => {
-    if (event.isRest) {
-      held = undefined;
-      return;
-    }
-    if (!held) {
-      held = event;
-      return;
-    }
-    const gap = event.beatStart - (held.beatStart + held.durationBeats);
-    if (gap > 0 && gap <= LEGATO_GAP) {
-      held.durationBeats += gap;
-      held.duration = durationName(held.durationBeats);
-    }
-    held = event;
-  });
-
   // 🎸 Фингеринг-солвер: пересчитывает аппликатуру так, чтобы мелодию
   // было физически удобно играть (без невозможных растяжек и скачков).
   // Высота нот при этом не меняется — солвер меняет только струну и лад.
-  // Солвер работает до назначения техник, чтобы bends/slides получили
+  // Солвер работает до назначения техник, чтобы приёмы получили
   // корректные MIDI-значения уже по итоговой аппликатуре.
   const fingeredEvents = ENABLE_FINGERING_SOLVER
     ? applyFingeringToNotes(events, MELODY_FINGERING_OPTIONS, detectLegatoFromPositions).notes
     : events;
 
-  return applyMelodyTechniques(fingeredEvents, arrangement, style, {
+  const withTechniques = applyMelodyTechniques(fingeredEvents, arrangement, style, {
     ...DEFAULT_TECHNIQUE_CONFIG,
     ...techniqueConfig,
     techniqueProbabilities: {
@@ -1093,7 +698,59 @@ export function generateMelodyEvents(
       ...techniqueConfig.techniqueProbabilities,
     },
   });
+
+  // Живая динамика: сильная доля громче, проходные ноты — «живее» в
+  // зависимости от стиля. Тайминг при этом точный: ритмическая сетка
+  // должна читаться в табулатуре.
+  return clampToArrangement(
+    humanizeDynamics(withTechniques, style, seededRandom(arrangement.seed + 613)),
+    arrangement.bars * beatsPerBar,
+  );
 }
+
+/**
+ * Живая динамика.
+ *
+ * Ударные доли громче, проходные — мягче; сверху добавляется небольшой
+ * разброс, заданный стилем. Тайминг не трогаем: микро-сдвиги ломали бы
+ * ритмическую сетку, а значит и табулатуру.
+ */
+function humanizeDynamics(
+  events: GeneratedMelodyEvent[],
+  style: StyleRule,
+  random: () => number,
+): GeneratedMelodyEvent[] {
+  const spread = style.humanization;
+  if (spread <= 0) return events;
+
+  return events.map(event => {
+    if (event.isRest) return event;
+    const jitter = (random() - 0.5) * 2 * spread;
+    const velocity = Math.max(0.2, Math.min(1, event.velocity * (1 + jitter)));
+    return { ...event, velocity };
+  });
+}
+
+/**
+ * Удерживает ноты внутри аранжировки.
+ *
+ * Последняя нота может оказаться на самом краю: сдвиг тайминга или
+ * «закрытие» малой паузы иногда выносят её за конец такта. Такую ноту
+ * подрезаем по длине, а вышедшую за границу — убираем.
+ */
+function clampToArrangement(
+  events: GeneratedMelodyEvent[],
+  totalBeats: number,
+): GeneratedMelodyEvent[] {
+  return events
+    .filter(event => event.beatStart < totalBeats - 0.001)
+    .map(event => {
+      if (event.beatStart + event.durationBeats <= totalBeats + 0.001) return event;
+      const durationBeats = Math.max(0.05, totalBeats - event.beatStart);
+      return { ...event, durationBeats, duration: durationName(durationBeats) };
+    });
+}
+
 
 export function generateBassEvents(arrangement: FretLabArrangement): BassBeatEvent[] {
   const random = seededRandom(arrangement.seed + 17);
@@ -1259,5 +916,9 @@ export function generateDrumEvents(arrangement: FretLabArrangement): DrumBeatEve
 }
 
 export function getGenreNames(): FretLabGenre[] {
-  return ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues', 'Blues Rock', 'Funk', 'Classical'];
+  return [
+    'Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal',
+    'Blues', 'Blues Rock', 'Funk', 'Classical',
+    'Jazz', 'Country', 'Punk Rock', 'Neo Soul',
+  ];
 }

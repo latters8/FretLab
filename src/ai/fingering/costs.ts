@@ -21,12 +21,14 @@ export interface FingeringWeights {
   positionJump: number;
   /** Штраф за скачок через 2+ струны при игре легато. */
   stringJump: number;
+  /** Штраф за перенос на другую струну вне легато (новая щипка). */
+  stringChange: number;
+  /** Бонус за бойкую позицию на той же струне (отрицательная стоимость). */
+  sameString: number;
   /** Бонус за открытую струну в удобном контексте (отрицательная стоимость). */
   openString: number;
   /** Бонус за лад из `preferredPositions` (отрицательная стоимость). */
   preferredPosition: number;
-  /** Лёгкий штраф за повторные ноты на одной струне подряд. */
-  sameString: number;
   /** Вес стартовой стоимости (первая нота пути). */
   initialPosition: number;
   /** Штраф за переход на соседнюю октаву. */
@@ -39,9 +41,10 @@ export const FINGERING_WEIGHTS: FingeringWeights = {
   handSpan: 2.0,
   positionJump: 2.5,
   stringJump: 1.2,
+  stringChange: 0.8,
   openString: -0.3,
   preferredPosition: -0.2,
-  sameString: 0.1,
+  sameString: -0.8,
   initialPosition: 1.0,
   octaveShift: 1.2,
   highFret: 0.6,
@@ -83,21 +86,26 @@ export function positionJumpCost(
 }
 
 /**
- * Штраф за скачок между струнами.
+ * Штраф за смену струны.
  *
  * Если переход звучит как легато, смена струны рвёт фразу: ноту тянут
  * одним движением, а перенос на другую струну — это новая щипка и разрыв
- * интонации. Поэтому в легато штрафуем **любой** перенос, а не только
- * прыжок через две и более струны.
+ * интонации. Поэтому в легато штрафуем **любой** перенос.
+ *
+ * Вне легато перенос — обычное дело, но он всё равно стоит чего-то:
+ * игрок отрывает палец и бьёт по другой струне. Без этого штрафа солвер
+ * раскидывает фразу по грифу: стоимость переноса равна нулю, и связная
+ * линия превращается в набор отдельных нот.
  */
-export function stringJumpCost(
+export function stringChangeCost(
   a: FretboardPosition,
   b: FretboardPosition,
   context: TransitionContext = {},
 ): number {
   const jump = Math.abs(a.string - b.string);
-  if (jump === 0 || !context.legato) return 0;
-  return FINGERING_WEIGHTS.stringJump * jump;
+  if (jump === 0) return 0;
+  if (context.legato) return FINGERING_WEIGHTS.stringJump * jump;
+  return FINGERING_WEIGHTS.stringChange * jump;
 }
 
 /**
@@ -132,20 +140,21 @@ export function preferredPositionBonus(
 }
 
 /**
- * Штраф за две соседние ноты на одной струне.
+ * Бонус за ту же струну при естественном шаге.
  *
- * В легато та же струна — это не «однообразие», а сам приём: хаммер-он
- * или пул-офф. Штрафовать его нельзя, иначе солвер разбрасывает фразы
- * по струнам и легато пропадает совсем. А вот в не-легато переходе
- * повтор одной струны звучит вяло — слегка штрафуем.
+ * Музыкант держит руку на позиции и берёт следующую ноту на той же
+ * струне — так линия остаётся связной, а из неё рождаются хаммер-он и
+ * пул-офф. Шаг в 1–4 лада — это собственно легато, шаг до 7 ладов —
+ * сдвиг позиции. Шаг больше — уже не «та же струна», а рывок, и бонуса
+ * он не получает.
  */
-export function sameStringPenalty(
+export function sameStringBonus(
   a: FretboardPosition,
   b: FretboardPosition,
-  context: TransitionContext = {},
 ): number {
   if (a.string !== b.string) return 0;
-  if (context.legato) return 0;
+  const step = Math.abs(a.fret - b.fret);
+  if (step === 0 || step > 7) return 0;
   return FINGERING_WEIGHTS.sameString;
 }
 
@@ -208,10 +217,10 @@ export function transitionCost(
   return (
     handSpanCost(a, b, options)
     + positionJumpCost(a, b, options)
-    + stringJumpCost(a, b, context)
+    + stringChangeCost(a, b, context)
     + openStringBonus(a, b)
     + preferredPositionBonus(a, b, options)
-    + sameStringPenalty(a, b, context)
+    + sameStringBonus(a, b)
     + octaveShiftCost(a, b)
     + highFretCost(b, options)
   );

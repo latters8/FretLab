@@ -27,7 +27,11 @@ export type FretLabGenre =
   | 'Blues'
   | 'Blues Rock'
   | 'Funk'
-  | 'Classical';
+  | 'Classical'
+  | 'Jazz'
+  | 'Country'
+  | 'Punk Rock'
+  | 'Neo Soul';
 
 export type TrackId = 'chords' | 'melody' | 'bass' | 'drums';
 

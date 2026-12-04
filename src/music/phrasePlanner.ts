@@ -1,0 +1,593 @@
+/**
+ * Планировщик фраз.
+ *
+ * Собирает мелодию из фигур «базы» ({@link ./phraseLibrary}) и проверяет их
+ * теорией ({@link ./melodyTheory}):
+ *
+ *  - на сильной доле стоит аккордовая точка — опора гармонии;
+ *  - на проходных долях живут ступени гаммы, синие ноты и подходные ноты;
+ *  - фраза разрешается на терцию, квинту или корень аккорда;
+ *  - перед сменой гармонии последняя нота фразы подходит к целевой ноте
+ *    следующей фразы.
+ *
+ * Планировщик работает в «абсолютных» MIDI-высотах: фигура задаёт ход
+ * в полутонах, а гриф и аппликатуру подбирает уже генератор.
+ */
+
+import type { ChordBeatEvent, FretLabGenre } from '../types/song';
+import type { StyleRule } from './styleRules';
+import { figuresForStyle, strongFiguresForStyle, type MelodicFigure } from './phraseLibrary';
+import { NOTE_NAMES } from './melodyTheory';
+import {
+  approachNoteClasses,
+  createHarmonyContext,
+  figureFits,
+  isUsablePitch,
+  pitchClassesOf,
+  resolveTargetClass,
+  type HarmonicContext,
+} from './melodyTheory';
+
+/**
+ * Границы мелодического диапазона (MIDI).
+ *
+ * Снизу — E3: арпеджио и пентатоника должны уметь лечь в нижнюю
+ * половину грифа, а не тянуться к 12-му ладу. Сверху — A5: выше гитара
+ * в соло не играет.
+ */
+const MELODY_LOW = 52;
+const MELODY_HIGH = 81;
+
+/**
+ * Высота, вокруг которой живёт мелодия, пока не задана опорная нота.
+ *
+ * A3 — это середина «соло-регистра» на грифе: ноты отсюда ложатся
+ * на 5–12 ладов верхних струн, а не на 14–17. На гитаре такая позиция
+ * называется «первой позицией» — её берут чаще всего.
+ */
+const DEFAULT_BASE_MIDI = 57;
+
+/** Нота, запланированная внутри фразы. */
+export interface PlannedNote {
+  /** Питч-класс ноты (0–11). */
+  pitchClass: number;
+  /** MIDI-высота ноты. */
+  midi: number;
+  /** Длительность в долях. */
+  durationBeats: number;
+  /** Акцент (нота попадает на сильную долю). */
+  accent: boolean;
+  /** Переход к этой ноте играется легато. */
+  legato: boolean;
+  /** Начало ноты в абсолютных долях. */
+  beatStart: number;
+}
+
+export interface PhrasePlanOptions {
+  genre: FretLabGenre;
+  style: StyleRule;
+  /** Ступени гаммы (имена нот). */
+  scale: string[];
+  /** Аккорды аранжировки. */
+  chords: ChordBeatEvent[];
+  /** Долей в такте. */
+  beatsPerBar: number;
+  /** Начало фразы в абсолютных долях. */
+  phraseStartBeat: number;
+  /** Конец фразы в абсолютных долях (без паузы). */
+  phraseEndBeat: number;
+  /** Длительность паузы после фразы. */
+  pauseBeats: number;
+  /** Фраза-ответ (вторая половина формы). */
+  isAnswer: boolean;
+  /** Последняя фраза аранжировки — завершается на корне. */
+  isFinal: boolean;
+  /** Высота последней ноты предыдущей фразы — для плавного перехода. */
+  previousMidi: number | null;
+  /**
+   * Позиция (лад), в которой фраза живёт.
+   *
+   * Игрок держит руку в одной позиции и не ползает по грифу: от этого
+   * лада фигуры и раскладываются по струнам.
+   */
+  homeFret: number;
+  /** Максимум нот в такте (плотность стиля). */
+  maxNotesPerBar: number;
+  /**
+   * Ритмическая сетка такта (если ритм задан вручную).
+   *
+   * Когда сетка есть, она определяет доли и их длительности, а фигура
+   * даёт только высоты: игрок выбрал ритм — играем ноты фигуры в него.
+   */
+  slotsForBar?: (bar: number) => Array<{ beat: number; durationBeats: number; accent: boolean }>;
+  random: () => number;
+}
+
+/** Аккорд, звучащий в указанный момент. */
+function chordAt(chords: ChordBeatEvent[], beat: number, beatsPerBar: number): ChordBeatEvent | undefined {
+  const bar = Math.floor(beat / beatsPerBar);
+  return chords.find(chord =>
+    chord.beatStart <= beat && chord.beatStart + chord.durationBeats > beat,
+  ) ?? chords[Math.min(bar, Math.max(0, chords.length - 1))];
+}
+
+/** MIDI-ноты открытых струн (индекс 0 = высокая E). */
+const OPEN_STRING_MIDI = [64, 59, 55, 50, 45, 40];
+
+/** Лад, выше которого позиция считается неудобной. */
+const COMFORT_HIGH_FRET = 12;
+
+/** Предельный лад для мелодической линии. */
+const MAX_MELODY_FRET = 18;
+
+/** Где именно лежит фигура на грифе. */
+interface FigurePlacement {
+  /** MIDI-высота первой ноты фигуры. */
+  startMidi: number;
+  /** Лад, на котором стоит рука в начале фигуры. */
+  centerFret: number;
+  /** Насколько позиция далека от домашней позиции фразы. */
+  cost: number;
+}
+
+/**
+ * Раскладка фигуры по грифу.
+ *
+ * Фигура **не обязана** помещаться на одной струне: широкие ходы
+ * (арпеджио, октавный скачок, джазовая «шестая–септима») на одной струне
+ * физически не берутся — их играют через гриф, перенося руку. Раньше такая
+ * фигура просто не помещалась, и планировщик выбирал единственную
+ * возможность — поднять её на верхние лады.
+ *
+ * Теперь позицию задаёт первая нота: рука встаёт на её лад, а остальные
+ * ноты фигуры уходят на соседние струны. Ноты, не поместившиеся на
+ * выбранной струне, учитываются штрафом — чем больше их, тем дальше
+ * фигура «размазана» по грифу.
+ */
+function placementFor(
+  startMidi: number,
+  figure: MelodicFigure,
+  homeFret: number,
+): FigurePlacement | null {
+  let best: FigurePlacement | null = null;
+
+  OPEN_STRING_MIDI.forEach(openMidi => {
+    const frets = figure.offsets.map(offset => startMidi + offset - openMidi);
+    const firstFret = frets[0];
+    if (firstFret < 1 || firstFret > MAX_MELODY_FRET) return;
+
+    // Ноты, не поместившиеся на этой струне, уйдут на соседние.
+    const spread = frets.filter(fret => fret < 1 || fret > MAX_MELODY_FRET).length;
+    const centerFret = firstFret;
+    const cost = Math.abs(centerFret - homeFret) + spread * 0.35;
+    // Верхние лады — сознательное решение, а не то, что получается само.
+    // Учитывается не только первая нота фигуры, но и её вершина: хват
+    // на октаву вверх иначе уводил фразу на 15–17-й лад, где её уже
+    // невозможно играть. Минимальный лад верхней ноты — на высшей струне.
+    const topFret = startMidi + Math.max(...figure.offsets) - OPEN_STRING_MIDI[0];
+    const highFretPenalty = Math.max(0, Math.max(centerFret, topFret) - COMFORT_HIGH_FRET) * 1.2;
+    if (!best || cost + highFretPenalty < best.cost) {
+      best = { startMidi, centerFret, cost: cost + highFretPenalty };
+    }
+  });
+
+  return best;
+}
+
+/**
+ * MIDI-высота для питч-класса.
+ *
+ * Выбирается октава, в которой **вся** фигура помещается в мелодический
+ * диапазон — иначе фигура обрывается на середине.
+ *
+ * Дальше два критерия, и они тянут в разные стороны:
+ *
+ *  - **позиция** — фигура должна ложиться в ту же часть грифа, где живёт
+ *    фраза, иначе рука уезжает в верхние лады;
+ *  - **связность** — фигура должна начинаться рядом с предыдущей нотой,
+ *    иначе фраза распадается на отдельные куски.
+ *
+ * Позиция важнее: разорвать фразу хуже, чем немного переложить её на
+ * другой лад.
+ */
+function midiForFigure(
+  noteClass: number,
+  figure: MelodicFigure,
+  reference: number | null,
+  homeFret: number,
+): FigurePlacement | null {
+  const base = reference ?? DEFAULT_BASE_MIDI;
+  const delta = ((noteClass - base) % 12 + 12) % 12;
+  // Опора берётся в ближайшей октаве — и выше, и ниже. Раньше округление
+  // всегда шло вверх, и линия ползла к верхнему краю грифа.
+  const anchor = base + (delta > 6 ? delta - 12 : delta);
+  const candidates = [anchor, anchor - 12, anchor + 12, anchor - 24, anchor + 24];
+
+  const inRange = candidates.filter(candidate => {
+    const lowest = candidate + Math.min(...figure.offsets);
+    const highest = candidate + Math.max(...figure.offsets);
+    return lowest >= MELODY_LOW && highest <= MELODY_HIGH;
+  });
+  if (inRange.length === 0) return null;
+
+  const distance = (candidate: number) => reference === null
+    ? Math.abs(candidate - DEFAULT_BASE_MIDI)
+    : Math.abs(candidate - reference);
+
+  let best: FigurePlacement | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  inRange.forEach(candidate => {
+    const placement = placementFor(candidate, figure, homeFret);
+    if (!placement) return;
+    // Позиция главнее: играбельность и комфорт грифа важнее, чем точное
+    // сшивание двух соседних фигур. Связность весит как треть лада.
+    const score = placement.cost * 2 + distance(candidate) * 0.3;
+    if (score < bestScore) {
+      bestScore = score;
+      best = placement;
+    }
+  });
+
+  return best;
+}
+
+/**
+ * Подбор фигуры под текущую гармонию, регистр и свободное место в такте.
+ *
+ * Сначала берутся фигуры, которые целиком помещаются в оставшиеся доли и
+ * ноты: обрезанный на ходу бокс или пентатоника звучат обрывками. Если
+ * в такт помещается только часть фигуры, а сам такт ещё пуст, берётся
+ * самая короткая — музыкант в конце такта тоже «дожимает» фразу.
+ *
+ * Дальше фигура должна встать в тройку условий: все её ноты уместны в
+ * гармонии, она помещается в регистр (иначе фраза «прыгает» по октавам)
+ * и её можно взять на одной позиции (иначе рука мечется по струнам).
+ *
+ * Из подходящих берутся те, что начинаются ближе всего к предыдущей ноте:
+ * связность фразы важнее, чем редкость хода. Вес фигуры при этом
+ * сохраняется — чаще встречаются те ходы, которые чаще играют.
+ */
+function pickFigure(
+  pool: MelodicFigure[],
+  context: HarmonicContext,
+  maxNotes: number,
+  reference: number | null,
+  homeFret: number,
+  random: () => number,
+): { figure: MelodicFigure; startClass: number; startMidi: number; centerFret: number } | null {
+  const fitting = pool.filter(figure => figure.offsets.length <= maxNotes);
+  const candidates = fitting.length > 0
+    ? fitting
+    : pool.length > 0
+      ? [pool.reduce((shortest, figure) =>
+        (figure.offsets.length < shortest.offsets.length ? figure : shortest))]
+      : [];
+
+  // Разворачиваем список по весу: тяжёлая фигура попадает в выборку
+  // чаще — так «характерные» ходы звучат чаще прочих.
+  const weighted = candidates.flatMap(figure =>
+    Array.from({ length: Math.max(1, Math.round(figure.weight)) }, () => figure),
+  );
+  if (weighted.length === 0) return null;
+
+  const evaluated = weighted
+    .map(figure => {
+      const starts = figure.origin === 'chordTone'
+        ? Array.from(context.chordClasses)
+        : Array.from(context.scaleClasses);
+      const placements = starts
+        .filter(startClass => figureFits(figure, startClass, context))
+        .map(startClass => ({ startClass, placement: midiForFigure(startClass, figure, reference, homeFret) }))
+        .filter(item => item.placement !== null)
+        .map(item => ({
+          figure,
+          startClass: item.startClass,
+          startMidi: item.placement!.startMidi,
+          centerFret: item.placement!.centerFret,
+          distance: reference === null ? 0 : Math.abs(item.placement!.startMidi - reference),
+        }));
+      if (placements.length === 0) return null;
+      return placements.reduce((best, placement) =>
+        (placement.distance < best.distance ? placement : best));
+    })
+    .filter(placement => placement !== null) as Array<{
+      figure: MelodicFigure;
+      startClass: number;
+      startMidi: number;
+      centerFret: number;
+      distance: number;
+    }>;
+
+  if (evaluated.length === 0) return null;
+
+  // Из подходящих берём те, что начинаются ближе всего к предыдущей ноте:
+  // связность фразы важнее редкости хода. Окно в три полутона оставляет
+  // простор для выбора — иначе фраза звучала бы одинаково при любом seed.
+  const bestDistance = Math.min(...evaluated.map(placement => placement.distance));
+  const close = new Set(
+    evaluated
+      .filter(placement => placement.distance <= bestDistance + 3)
+      .map(placement => placement.figure.id),
+  );
+  const options = weighted.filter(figure => close.has(figure.id));
+  const choicePool = options.length > 0 ? options : weighted;
+  const chosen = choicePool[Math.floor(random() * choicePool.length)];
+  const placement = evaluated.find(item => item.figure.id === chosen.id) as {
+    figure: MelodicFigure;
+    startClass: number;
+    startMidi: number;
+    centerFret: number;
+    distance: number;
+  };
+  return {
+    figure: placement.figure,
+    startClass: placement.startClass,
+    startMidi: placement.startMidi,
+    centerFret: placement.centerFret,
+  };
+}
+
+/**
+ * Планирует фразу: возвращает ноты по порядку.
+ *
+ * Фраза заполняется тактами. В каждом такте фигуры укладываются в
+ * оставшееся время; последняя нота фразы приводится к аккордовой точке
+ * (разрешению) и, если стиль это допускает, подходит к следующей фразе.
+ */
+export function planPhrase(options: PhrasePlanOptions): PlannedNote[] {
+  const {
+    genre, style, scale, chords, beatsPerBar, phraseStartBeat, phraseEndBeat,
+    pauseBeats, random, slotsForBar,
+  } = options;
+  const allFigures = figuresForStyle(genre);
+  const strongFigures = strongFiguresForStyle(genre);
+  // На сильной доле нужна опора — аккордовая точка. Фигуры, которые
+  // начинаются со ступени гаммы, на ударную долю не ставятся: фраза
+  // должна стоять на гармонии, а не висеть над ней.
+  const strongChordFigures = strongFigures.filter(figure => figure.origin === 'chordTone');
+  const planned: PlannedNote[] = [];
+
+  let previousMidi = options.previousMidi;
+  /**
+   * «Дом» фразы — позиция на грифе, в которой она живёт.
+   *
+   * Живой игрок держит руку в одном месте: он не перескакивает с позиции
+   * на позицию между фразами, а перемещается внутри неё. Поэтому каждая
+   * фигура ищется рядом с домом, а сам дом за фразу смещается не больше
+   * чем на пару ладов — так линия остаётся связной и играбельной.
+   */
+  let homeFret = options.homeFret;
+  let beat = phraseStartBeat;
+
+  while (beat < phraseEndBeat - 0.05) {
+    const bar = Math.floor(beat / beatsPerBar);
+    const barStart = bar * beatsPerBar;
+    const isLastBar = barStart + beatsPerBar >= phraseEndBeat;
+    // В последнем такте место под паузу резервируется заранее.
+    const barLimit = isLastBar ? phraseEndBeat - pauseBeats : barStart + beatsPerBar;
+    const chord = chordAt(chords, beat, beatsPerBar);
+    // Контекст гармонии собирается на каждый такт: под ним аккорд может
+    // смениться, и вместе с ним меняются допустимые ноты.
+    const context = createHarmonyContext(scale, chord?.notes ?? [], style.allowBlueNotes);
+    const grid = slotsForBar?.(bar) ?? null;
+
+    let cursor = beat;
+    let gridUsed = false;
+    let notesInBar = 0;
+
+    while (cursor < barLimit - 0.05) {
+      if (notesInBar >= options.maxNotesPerBar) break;
+      const onBeat = Math.abs(cursor - Math.round(cursor)) < 0.01;
+      // На сильной доле нужна опора: аккордовая точка или устойчивая ступень.
+      const pool = onBeat
+        ? (strongChordFigures.length > 0 ? strongChordFigures : strongFigures)
+        : allFigures;
+      const remaining = options.maxNotesPerBar - notesInBar;
+      const choice = pickFigure(
+        pool,
+        context,
+        Math.max(1, remaining),
+        previousMidi,
+        homeFret,
+        random,
+      );
+      if (!choice) break;
+
+      const { figure, startClass, startMidi, centerFret } = choice;
+
+      if (grid) {
+        // Ритм задан вручную: доли сетки определяют длительности,
+        // фигура — только высоты.
+        let placed = 0;
+        for (let index = 0; index < grid.length && index < figure.offsets.length; index++) {
+          if (notesInBar >= options.maxNotesPerBar) break;
+          const slot = grid[index];
+          const slotStart = barStart + slot.beat;
+          if (slotStart >= barLimit) break;
+          const duration = Math.min(slot.durationBeats, barLimit - slotStart);
+          if (duration <= 0.05) break;
+          const midi = startMidi + figure.offsets[index];
+          if (midi < MELODY_LOW || midi > MELODY_HIGH) break;
+
+          planned.push({
+            pitchClass: ((startClass + figure.offsets[index]) % 12 + 12) % 12,
+            midi,
+            durationBeats: duration,
+            accent: slot.accent,
+            legato: figure.legato && index > 0,
+            beatStart: slotStart,
+          });
+          previousMidi = midi;
+          placed++;
+          notesInBar++;
+        }
+        if (placed === 0) break;
+        cursor = barStart + grid[placed - 1].beat + grid[placed - 1].durationBeats;
+        gridUsed = true;
+        break;
+      }
+
+      let figureCursor = cursor;
+      let placed = 0;
+
+      for (let index = 0; index < figure.offsets.length; index++) {
+        if (notesInBar >= options.maxNotesPerBar) break;
+        const duration = figure.rhythm[index] ?? 0.5;
+        if (figureCursor + duration > barLimit + 0.001) break;
+        const midi = startMidi + figure.offsets[index];
+        if (midi < MELODY_LOW || midi > MELODY_HIGH) break;
+
+        planned.push({
+          pitchClass: ((startClass + figure.offsets[index]) % 12 + 12) % 12,
+          midi,
+          durationBeats: duration,
+          accent: Math.abs(figureCursor - Math.round(figureCursor)) < 0.01,
+          legato: figure.legato && index > 0,
+          beatStart: figureCursor,
+        });
+        previousMidi = midi;
+        figureCursor += duration;
+        placed++;
+        notesInBar++;
+      }
+
+      if (placed === 0) break;
+      cursor = figureCursor;
+      // Дом фразы подтягивается к позиции, в которой легла фигура, но не
+      // больше чем на пару ладов: фраза может сместиться вверх или вниз,
+      // но не перепрыгнуть в другую часть грифа.
+      homeFret = Math.max(homeFret - 2, Math.min(homeFret + 2, centerFret));
+    }
+
+    // Такт закончен — дальше следующий. Незаполненное время — тишина.
+    if (!gridUsed && cursor <= beat) {
+      // Ни одна фигура не подошла: такт остаётся пустым, но генератор
+      // не должен зациклиться.
+      cursor = barLimit;
+    }
+    beat = barStart + beatsPerBar;
+  }
+
+  applyResolution(planned, options, random);
+  // Фраза занимает отведённое время: последняя нота держится до конца
+  // фразы. Иначе перед «вдохом» остаётся мёртвая тишина — так не играет
+  // ни один гитарист: последняя нота звучит, пока рука ждёт следующую
+  // мысль.
+  extendLastNote(planned, phraseEndBeat - pauseBeats, beatsPerBar);
+  return planned;
+}
+
+/**
+ * Дотягивает последнюю ноту фразы до конца отведённого времени.
+ *
+ * Нота держится до границы фразы, но не перешагивает на следующий такт:
+ * длинная нота через такт — это уже не «дотянуть», а забыть ноту.
+ */
+function extendLastNote(
+  planned: PlannedNote[],
+  limit: number,
+  beatsPerBar: number,
+): void {
+  const last = planned[planned.length - 1];
+  if (!last) return;
+
+  const end = last.beatStart + last.durationBeats;
+  if (end >= limit - 0.01) return;
+
+  const barStart = Math.floor(last.beatStart / beatsPerBar) * beatsPerBar;
+  const target = Math.min(limit, barStart + beatsPerBar);
+  if (target <= end) return;
+
+  last.durationBeats = target - last.beatStart;
+}
+
+/**
+ * Разрешение фразы и подход к следующей гармонии.
+ *
+ * Последняя нота фразы должна звучать в гармонии (терция, квинта или
+ * корень) — это то, на чём фраза «стоит». Если стиль допускает
+ * подходные ноты, перед разрешением добавляется подход к целевой ноте:
+ * так гармония меняется плавно, а не «сверху».
+ */
+function applyResolution(
+  planned: PlannedNote[],
+  options: PhrasePlanOptions,
+  random: () => number,
+): void {
+  if (planned.length === 0) return;
+  const { style, chords, beatsPerBar, phraseEndBeat } = options;
+
+  const last = planned[planned.length - 1];
+  const chord = chordAt(chords, phraseEndBeat - 0.01, beatsPerBar);
+  const chordClasses = Array.from(pitchClassesOf(chord?.notes ?? []));
+  if (chordClasses.length === 0) return;
+  const context = createHarmonyContext(options.scale, chord?.notes ?? [], style.allowBlueNotes);
+
+  // 1. Разрешение: последняя нота приводится к аккордовой точке.
+  //    Финальная фраза — на корне: это точка, где музыка приходит к
+  //    гармонии и останавливается. Остальные фразы разрешаются на ближайшую
+  //    аккордовую точку — так фраза не дёргается на терцию или квинту.
+  const target = options.isFinal
+    ? chordClasses[0]
+    : (chordClasses.includes(last.pitchClass) ? last.pitchClass : undefined)
+      ?? chordClasses
+        .map(noteClass => ({
+          noteClass,
+          distance: Math.min(
+            Math.abs(noteClass - last.pitchClass),
+            12 - Math.abs(noteClass - last.pitchClass),
+          ),
+        }))
+        .sort((left, right) => left.distance - right.distance)[0]?.noteClass;
+
+  if (target !== undefined && target !== last.pitchClass) {
+    last.midi += target - last.pitchClass;
+    last.pitchClass = target;
+  }
+
+  if (style.approachNotes === 'none') return;
+
+  // В ручном режиме ритм задан игроком — сетка долей главнее, поэтому
+  // подходную ноту не вставляем: она сдвинула бы ноты с сетки.
+  if (options.slotsForBar) return;
+
+  // 2. Подходная нота перед разрешением — но не каждый раз: иначе
+  //    каждая фраза заканчивается одинаково.
+  if (random() > 0.45) return;
+
+  // Финальная фраза аранжировки разрешается на корне — это точка, где
+  // музыка приходит к гармонии и останавливается.
+  const preference = options.isFinal ? 'root' : style.resolvePreference;
+  const approachTarget = resolveTargetClass(chordClasses, preference) ?? target ?? last.pitchClass;
+  const approaches = approachNoteClasses(approachTarget, context.scaleClasses, style.approachNotes)
+    .filter(noteClass => noteClass !== last.pitchClass)
+    .filter(noteClass => style.approachNotes === 'chromatic'
+      || isUsablePitch(noteClass, context));
+  if (approaches.length === 0) return;
+
+  const chosen = approaches[Math.floor(random() * approaches.length)];
+  const duration = Math.min(0.25, Math.max(0.125, last.durationBeats / 2));
+  const previousNote = planned.length > 1 ? planned[planned.length - 2] : undefined;
+  const earliest = (previousNote?.beatStart ?? last.beatStart) + (previousNote?.durationBeats ?? 0);
+  const start = Math.max(earliest, last.beatStart - duration);
+  if (start >= last.beatStart) return;
+
+  // Разрешающая нота сдвигается, чтобы подход не наложился на неё.
+  last.beatStart = start + duration;
+  last.durationBeats = Math.max(0.25, last.durationBeats - duration);
+
+  planned.splice(planned.length - 1, 0, {
+    pitchClass: chosen,
+    midi: last.midi - 1,
+    durationBeats: last.beatStart - start,
+    accent: false,
+    legato: false,
+    beatStart: start,
+  });
+}
+
+/** Имя ноты по питч-классу. */
+export function noteNameForClass(noteClass: number): string {
+  return NOTE_NAMES[((noteClass % 12) + 12) % 12];
+}

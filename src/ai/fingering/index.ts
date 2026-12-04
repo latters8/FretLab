@@ -37,8 +37,8 @@ export {
   openStringBonus,
   positionJumpCost,
   preferredPositionBonus,
-  sameStringPenalty,
-  stringJumpCost,
+  sameStringBonus,
+  stringChangeCost,
   transitionCost,
   type FingeringWeights,
 } from './costs';

@@ -68,7 +68,9 @@ export function applyFingeringToNotes<T extends ApplicatureTarget>(
 
   notes.forEach((note, index) => {
     if (note.isRest || note.fret === null) {
-      result.push(note);
+      // Пауза обрывает цепочку легато: после неё игрок берёт новую ноту
+      // щипком. Саму паузу в `result` не кладём — итоговый сборник ниже
+      // проходит по всем нотам и кладёт каждую ровно один раз.
       lastSoundingIndex = null;
       return;
     }
@@ -76,7 +78,6 @@ export function applyFingeringToNotes<T extends ApplicatureTarget>(
     const pitchClass = resolvePitchClass(note, resolved);
     if (pitchClass === null) {
       dropped += 1;
-      result.push(note);
       return;
     }
 
@@ -89,7 +90,6 @@ export function applyFingeringToNotes<T extends ApplicatureTarget>(
 
     if (candidates.length === 0) {
       dropped += 1;
-      result.push(note);
       return;
     }
 

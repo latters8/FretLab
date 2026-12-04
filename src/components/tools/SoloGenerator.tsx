@@ -30,6 +30,7 @@ import {
 import type { DrumBeatEvent, FretLabArrangement, FretLabGenre } from '../../types/song';
 import {
   generateProgressionIndices,
+  getGenreNames,
   type MelodyRhythm,
 } from '../../music/generators';
 import { getStyleRule } from '../../music/styleRules';
@@ -1187,7 +1188,7 @@ const totalBars = progression.length || 4;
               }}
               aria-label="Arrangement genre"
             >
-              {['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues', 'Blues Rock', 'Funk', 'Classical'].map(name =>
+              {getGenreNames().map(name =>
                 <option key={name} value={name}>{name}</option>
               )}
             </select>
