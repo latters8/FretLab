@@ -7,6 +7,12 @@ import type {
   MelodyBeatEvent,
 } from '../types/song';
 import { getStyleRule, type StyleRule } from './styleRules';
+import {
+  DEFAULT_FINGERING_OPTIONS,
+  ENABLE_FINGERING_SOLVER,
+  applyFingeringToNotes,
+  detectLegatoFromPositions,
+} from '../ai/fingering';
 
 export type MelodyRhythm = 'style' | 'eighths' | 'syncopated' | 'triplets' | 'dotted' | 'long';
 
@@ -164,6 +170,15 @@ const ENHARMONIC_MAP: Record<string, string> = {
   Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#',
 };
 const GUITAR_OPEN_MIDI = [64, 59, 55, 50, 45, 40];
+
+/**
+ * Границы грифа для аранжировочной мелодии.
+ *
+ * Совпадают с диапазоном, который раньше использовал `chooseGuitarPosition`
+ * (лады 0–18), чтобы солвер не выводил мелодию за пределы привычного
+ * диапазона аранжировки.
+ */
+const MELODY_FINGERING_OPTIONS = { ...DEFAULT_FINGERING_OPTIONS, maxFret: 18 };
 const NATURAL_HARMONIC_SEMITONES: Record<number, number> = {
   3: 31,
   4: 28,
@@ -229,14 +244,21 @@ const SHORT_SCALE_PROGRESSIONS = [
   [0, 1, 2, 3],
   [0, 3, 1, 2],
 ];
+// Блюзовая форма I–IV–V (индексы в наборе [I, IV, V]).
+const BLUES_PROGRESSIONS = [
+  [0, 1, 0, 2], // I – IV – I – V (12-тактовый блюз по такту)
+  [0, 0, 1, 2], // I – I – IV – V
+  [0, 2, 1, 0], // I – V – IV – I
+];
 
 export function generateProgressionIndices(seed: number, chordCount: number, mode: string): number[] {
   const count = Math.max(1, Math.floor(chordCount));
   const random = seededRandom(seed + 83);
   const isMajorMode = mode === 'major' || mode === 'lydian' || mode === 'mixolydian';
+  const isBluesMode = mode === 'blues';
   const templates = count >= 7
     ? isMajorMode ? MAJOR_PROGRESSIONS : MINOR_PROGRESSIONS
-    : SHORT_SCALE_PROGRESSIONS;
+    : isBluesMode ? BLUES_PROGRESSIONS : SHORT_SCALE_PROGRESSIONS;
   const template = templates[Math.floor(random() * templates.length)];
 
   return template.map(degree => degree % count);
@@ -860,7 +882,16 @@ export function generateMelodyEvents(
     }
   }
 
-  return applyMelodyTechniques(events, arrangement, style, {
+  // 🎸 Фингеринг-солвер: пересчитывает аппликатуру так, чтобы мелодию
+  // было физически удобно играть (без невозможных растяжек и скачков).
+  // Высота нот при этом не меняется — солвер меняет только струну и лад.
+  // Солвер работает до назначения техник, чтобы bends/slides получили
+  // корректные MIDI-значения уже по итоговой аппликатуре.
+  const fingeredEvents = ENABLE_FINGERING_SOLVER
+    ? applyFingeringToNotes(events, MELODY_FINGERING_OPTIONS, detectLegatoFromPositions).notes
+    : events;
+
+  return applyMelodyTechniques(fingeredEvents, arrangement, style, {
     ...DEFAULT_TECHNIQUE_CONFIG,
     ...techniqueConfig,
     techniqueProbabilities: {

@@ -2,35 +2,17 @@
 
 import { createContext, useState, useContext, useRef, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
+import { MODE_INTERVALS, type Mode } from '../music/tonic';
+
+// Тип лада, список ладов и их интервалы живут в src/music/tonic.ts — это
+// единый источник правды для квинтового круга, генераторов и тоники.
+// Реэкспортируем, чтобы старые импорты из контекста продолжали работать.
+export type { Mode } from '../music/tonic';
+export { MUSIC_MODES, isMusicMode } from '../music/tonic';
 
 // ============================================
 // 🎵 ТИПЫ
 // ============================================
-
-export type Mode = 'major' | 'minor' | 'harmonic_minor' | 'melodic_minor' | 'pentatonic' | 'blues' | 'aeolian' | 'dorian' | 'phrygian' | 'lydian' | 'mixolydian' | 'locrian' | 'maj7_arp' | 'min7_arp' | 'dom7_arp' | 'dom9_arp' | 'altered';
-
-export const MUSIC_MODES: readonly { value: Mode; en: string; ru: string; group: 'scale' | 'arpeggio' }[] = [
-  { value: 'major', en: 'Major', ru: 'Мажор', group: 'scale' },
-  { value: 'minor', en: 'Minor', ru: 'Минор', group: 'scale' },
-  { value: 'dorian', en: 'Dorian', ru: 'Дорийский', group: 'scale' },
-  { value: 'phrygian', en: 'Phrygian', ru: 'Фригийский', group: 'scale' },
-  { value: 'lydian', en: 'Lydian', ru: 'Лидийский', group: 'scale' },
-  { value: 'mixolydian', en: 'Mixolydian', ru: 'Миксолидийский', group: 'scale' },
-  { value: 'aeolian', en: 'Aeolian', ru: 'Эолийский', group: 'scale' },
-  { value: 'locrian', en: 'Locrian', ru: 'Локрийский', group: 'scale' },
-  { value: 'harmonic_minor', en: 'Harm. Minor', ru: 'Гарм. мин.', group: 'scale' },
-  { value: 'melodic_minor', en: 'Mel. Minor', ru: 'Мел. мин.', group: 'scale' },
-  { value: 'pentatonic', en: 'Pentatonic', ru: 'Пентатоника', group: 'scale' },
-  { value: 'blues', en: 'Blues', ru: 'Блюз', group: 'scale' },
-  { value: 'maj7_arp', en: 'Maj7 Arp.', ru: 'Бол. 7', group: 'arpeggio' },
-  { value: 'min7_arp', en: 'Min7 Arp.', ru: 'Мин. 7', group: 'arpeggio' },
-  { value: 'dom7_arp', en: 'Dom7 Arp.', ru: 'Дом. 7', group: 'arpeggio' },
-  { value: 'dom9_arp', en: 'Dom9 Arp.', ru: 'Дом. 9', group: 'arpeggio' },
-  { value: 'altered', en: 'Altered', ru: 'Альтеред', group: 'arpeggio' },
-];
-
-export const isMusicMode = (value: string): value is Mode =>
-  MUSIC_MODES.some(option => option.value === value);
 
 export interface DiatonicChord {
   baseRoman: string;
@@ -57,26 +39,6 @@ export interface TimeSignature {
 }
 
 const ALL_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-
-const INTERVALS: Record<Mode, number[]> = {
-  major: [0, 2, 4, 5, 7, 9, 11],
-  dorian: [0, 2, 3, 5, 7, 9, 10],
-  phrygian: [0, 1, 3, 5, 7, 8, 10],
-  lydian: [0, 2, 4, 6, 7, 9, 11],
-  mixolydian: [0, 2, 4, 5, 7, 9, 10],
-  aeolian: [0, 2, 3, 5, 7, 8, 10],
-  minor: [0, 2, 3, 5, 7, 8, 10],
-  locrian: [0, 1, 3, 5, 6, 8, 10],
-  harmonic_minor: [0, 2, 3, 5, 7, 8, 11],
-  melodic_minor: [0, 2, 3, 5, 7, 9, 11],
-  pentatonic: [0, 2, 4, 7, 9],
-  blues: [0, 3, 5, 6, 7, 10],
-  maj7_arp: [0, 4, 7, 11],
-  min7_arp: [0, 3, 7, 10],
-  dom7_arp: [0, 4, 7, 10],
-  dom9_arp: [0, 4, 7, 10, 2],
-  altered: [0, 1, 3, 4, 8, 10]
-};
 
 // ============================================
 // 🎼 MUSIC THEORY CONTEXT
@@ -110,7 +72,7 @@ export const MusicTheoryProvider: React.FC<{ children: ReactNode }> = ({ childre
   const getScaleNotes = useCallback(() => {
     const rootIndex = ALL_NOTES.indexOf(keyNote);
     if (rootIndex === -1) return [];
-    const modeIntervals = INTERVALS[mode] || INTERVALS.major;
+    const modeIntervals = MODE_INTERVALS[mode] || MODE_INTERVALS.major;
     return modeIntervals.map(interval => ALL_NOTES[(rootIndex + interval) % 12]);
   }, [keyNote, mode]);
 

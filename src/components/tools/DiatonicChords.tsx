@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useMusic } from '../../context/MusicContext';
 import { useTranslation } from '../../context/LocaleContext';
+import { getModeHarmony, getTonicChordName, hasModeHarmony } from '../../music/tonic';
 import ChordDictionaryModal from './ChordDictionaryModal';
 
 type FilterType = 'DIA' | '7TH' | '9TH' | 'ALT';
@@ -20,21 +21,14 @@ const DiatonicChords: React.FC = () => {
   const [modalConfig, setModalConfig] = useState<{chord: string} | null>(null);
 
   const baseChords = getDiatonicChords();
-  const isArpeggioOrAltered = mode.includes('_arp') || mode === 'altered' || mode === 'pentatonic' || mode === 'blues';
+  // Для ладов без диатоники (пентатоника, блюз, арпеджио, altered)
+  // рекомендуемую гармонию задаёт общий модуль src/music/tonic.ts.
+  const suggestedHarmony = getModeHarmony(keyNote, mode);
+  const isSuggestedHarmony = hasModeHarmony(mode);
 
   const getDisplayedChords = () => {
-    if (isArpeggioOrAltered) {
-      switch(mode) {
-        case 'min7_arp': return [{roman: 'i7', chord: keyNote+'m7'}, {roman: 'i9', chord: keyNote+'m9'}, {roman: 'i11', chord: keyNote+'m11'}, {roman: 'i13', chord: keyNote+'m13'}];
-        case 'maj7_arp': return [{roman: 'Imaj7', chord: keyNote+'maj7'}, {roman: 'Imaj9', chord: keyNote+'maj9'}, {roman: 'I6', chord: keyNote+'6'}, {roman: 'I6/9', chord: keyNote+'6/9'}];
-        case 'dom7_arp': return [{roman: 'V7', chord: keyNote+'7'}, {roman: 'V9', chord: keyNote+'9'}, {roman: 'V13', chord: keyNote+'13'}, {roman: 'V7b9', chord: keyNote+'7b9'}];
-        case 'dom9_arp': return [{roman: 'V9', chord: keyNote+'9'}, {roman: 'V13', chord: keyNote+'13'}, {roman: 'V7#9', chord: keyNote+'7#9'}, {roman: 'V7b9', chord: keyNote+'7b9'}];
-        case 'altered': return [{roman: 'Valt', chord: keyNote+'7#9'}, {roman: 'Valt', chord: keyNote+'7b9'}, {roman: 'Valt', chord: keyNote+'7b13'}, {roman: 'Valt', chord: keyNote+'7#5'}];
-        case 'pentatonic':
-        case 'blues':
-          return [{roman: 'I', chord: keyNote+'m7'}, {roman: 'IV', chord: keyNote+'m7'}, {roman: 'V', chord: keyNote+'m7'}];
-        default: return [{roman: 'I', chord: keyNote}];
-      }
+    if (isSuggestedHarmony) {
+      return suggestedHarmony;
     }
 
     return baseChords.map(c => {
@@ -53,14 +47,16 @@ const DiatonicChords: React.FC = () => {
     const quality = match[2].toLowerCase();
 
     setKeyNote(normalize(root));
-    
+
+    // Порядок проверок важен: 'dim7' содержит и 'm7', и '7', поэтому
+    // уменьшённые аккорды проверяем первыми.
     if (quality.includes('alt')) setMode('altered');
+    else if (quality.includes('dim')) setMode('locrian');
     else if (quality.includes('maj7') || quality.includes('maj9')) setMode('maj7_arp');
     else if (quality.includes('m7') || quality.includes('m9') || quality.includes('m11')) setMode('min7_arp');
     else if (quality.includes('9')) setMode('dom9_arp');
     else if (quality.includes('7')) setMode('dom7_arp');
-    else if (quality.includes('m') && !quality.includes('dim')) setMode('minor');
-    else if (quality.includes('dim')) setMode('locrian');
+    else if (quality.includes('m')) setMode('minor');
     else setMode('major');
   };
 
@@ -72,10 +68,10 @@ const DiatonicChords: React.FC = () => {
         
         <div>
             <div style={{ fontSize: '10px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 800, letterSpacing: '1px', marginBottom: '8px', textAlign: 'center' }}>
-{isArpeggioOrAltered ? t.diatonic.suggested : t.diatonic.title} <span style={{ color: 'var(--accent)' }}>({keyNote} {mode.replace('_', ' ')})</span>
+{isSuggestedHarmony ? t.diatonic.suggested : t.diatonic.title} <span style={{ color: 'var(--accent)' }}>({chords[0]?.chord ?? getTonicChordName(keyNote, mode)})</span>
             </div>
-            
-            {!isArpeggioOrAltered && (
+
+            {!isSuggestedHarmony && (
               <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', background: 'var(--bg-primary)', padding: '4px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
                   {(['DIA', '7TH', '9TH', 'ALT'] as FilterType[]).map(type => {
                       const labels: Record<FilterType, string> = {
@@ -107,7 +103,7 @@ const DiatonicChords: React.FC = () => {
         {chords.length > 0 && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px' }}>
             {chords.map((c, i) => {
-              const isTonic = i === 0 && (isArpeggioOrAltered || activeFilter === 'DIA');
+              const isTonic = i === 0 && (isSuggestedHarmony || activeFilter === 'DIA');
 
               return (
                 <div key={i} style={{ 

@@ -1,5 +1,12 @@
 // src/services/AIEngine.ts
 import type { GuitarTechnique } from '../types/song';
+import {
+  DEFAULT_FINGERING_OPTIONS,
+  ENABLE_FINGERING_SOLVER,
+  applyFingeringToNotes,
+  detectLegatoFromTechniques,
+} from '../ai/fingering';
+import { MODE_INTERVALS, type Mode } from '../music/tonic';
 
 export type VideoPlatform = 'youtube' | 'rutube' | 'vk';
 
@@ -209,6 +216,10 @@ export interface LickNote {
   durationFactor?: number;
   legatoGroup?: number;
   isLegatoEnd?: boolean;
+  /** Имя ноты (например, 'C#') — источник истины о высоте для фингеринг-солвера. */
+  pitch?: string;
+  /** Позиция левой руки (лад), рассчитанная фингеринг-солвером. */
+  position?: number;
 }
 
 export interface Lick {
@@ -248,6 +259,22 @@ export const findFretForNote = (targetNote: string, targetStringIdx: number, min
     }
   }
   return bestFret;
+};
+
+/**
+ * Пересчитывает аппликатуру фразы так, чтобы её было физически удобно играть.
+ *
+ * Высота ноты берётся из поля `pitch`, а `string`/`fret` подбираются
+ * солвером (Витерби). Если солвер выключен (ENABLE_FINGERING_SOLVER = false)
+ * фраза остаётся в прежнем виде — это режим A/B-сравнения.
+ */
+export const applyFingeringToLickNotes = <T extends LickNote>(notes: T[]): T[] => {
+  if (!ENABLE_FINGERING_SOLVER) return notes;
+  return applyFingeringToNotes(
+    notes,
+    DEFAULT_FINGERING_OPTIONS,
+    detectLegatoFromTechniques,
+  ).notes;
 };
 
 // ============================================================
@@ -520,7 +547,8 @@ export const generateSmartLick = (
         tiedToNext: false,
         velocity: isAccent ? 0.9 : 0.6,
         accent: isAccent,
-        durationFactor: 1
+        durationFactor: 1,
+        pitch: selectedNote
       });
     }
     
@@ -556,7 +584,7 @@ export const generateSmartLick = (
   return {
     id: `lick-${Date.now()}`,
     name: `${rhythmName} ${selectedMelodyKey.replace('_', ' ')} ${keyNote} ${mode.replace(/_/g, ' ')}`,
-    notes,
+    notes: applyFingeringToLickNotes(notes),
     tempo: bpm,
     feel: 'straight'
   };
@@ -1038,18 +1066,36 @@ export const getPhraseSuggestions = (
   const scale = getScaleForChordInternal(chordRoot, mode);
   
   // Простая фраза 1: арпеджио вверх
+  // Лады считаются от лада корня, а не подбираются для каждой ноты отдельно:
+  // иначе аккордовые тона «проваливаются» на октаву вниз (например, G3 вместо G4).
+  const arpeggioRoot = ENHARMONIC_MAP[chordRoot] ?? chordRoot;
+  const arpeggioRootIndex = ALL_NOTES.indexOf(arpeggioRoot);
+  const arpeggioBaseFret = findFretForNote(arpeggioRoot, 2, 0, 21);
+  const arpeggioNotes = chordNotes.map((note, i) => {
+    const noteIndex = ALL_NOTES.indexOf(ENHARMONIC_MAP[note] ?? note);
+    const interval = arpeggioRootIndex !== -1 && noteIndex !== -1
+      ? (noteIndex - arpeggioRootIndex + 12) % 12
+      : 0;
+    return {
+      pitch: note,
+      fret: Math.max(0, Math.min(21, arpeggioBaseFret + interval)),
+      duration: i === chordNotes.length - 1 ? '2n' : '8n',
+    };
+  });
+
   suggestions.push({
     id: `phrase-${Date.now()}-1`,
     name: 'Arpeggio Up',
     description: 'Play chord tones ascending',
     difficulty: 'beginner',
-    notes: chordNotes.map((note, i) => ({
+    notes: applyFingeringToLickNotes(arpeggioNotes.map(note => ({
       string: 2,
-      fret: findFretForNote(note, 2, 0, 21),
-      duration: i === chordNotes.length - 1 ? '2n' : '8n',
+      fret: note.fret,
+      duration: note.duration,
       technique: 'none' as Technique,
-      velocity: 0.8
-    })),
+      velocity: 0.8,
+      pitch: note.pitch
+    }))),
     chordTarget: chord.name,
     style: 'arpeggio'
   });
@@ -1063,30 +1109,47 @@ export const getPhraseSuggestions = (
       name: 'Pentatonic Run',
       description: 'Descending pentatonic pattern',
       difficulty: 'intermediate',
-      notes: pentatonicNotes.reverse().map((note, i) => ({
+      notes: applyFingeringToLickNotes(pentatonicNotes.reverse().map((note, i) => ({
         string: 2,
         fret: findFretForNote(note, 2, 0, 21),
         duration: i === 0 ? '2n' : '8n',
         technique: i % 2 === 0 ? 'hammer' as Technique : 'pull' as Technique,
-        velocity: 0.75
-      })),
+        velocity: 0.75,
+        pitch: note
+      }))),
       chordTarget: chord.name,
       style: 'pentatonic'
     });
   }
 
   // Фраза 3: 3-6-5-3 pattern (advanced)
+  // Форма 3-6-5-3 (корень → +3 → +2 → корень) раньше была зашита под ноту C
+  // на 3-й струне, поэтому для любого другого аккорда звучала неверно.
+  // Теперь форма привязана к корню аккорда, а солвер подбирает аппликатуру.
+  const shapeIntervals = [0, 3, 2, 0];
+  const rootIndex = ALL_NOTES.indexOf(ENHARMONIC_MAP[chordRoot] ?? chordRoot);
+  const shapeNotes = rootIndex === -1
+    ? ['C', 'D#', 'D', 'C']
+    : shapeIntervals.map(interval => ALL_NOTES[(rootIndex + interval) % 12]);
+  const shapeBaseFret = findFretForNote(shapeNotes[0], 2, 0, 21);
+  const shapeFrets = shapeIntervals.map(interval => Math.max(0, Math.min(21, shapeBaseFret + interval)));
+  const shapeTechniques: Technique[] = ['none', 'slide', 'bend', 'vibrato'];
+  const shapeDurations = ['16n', '16n', '8n', '4n'];
+  const shapeVelocities = [0.9, 0.85, 0.95, 0.9];
+
   suggestions.push({
     id: `phrase-${Date.now()}-3`,
     name: '3-6-5-3 Pattern',
     description: 'Classic jazz/blues enclosure pattern',
     difficulty: 'advanced',
-    notes: [
-      { string: 2, fret: 5, duration: '16n', technique: 'none' as Technique, velocity: 0.9 },
-      { string: 2, fret: 8, duration: '16n', technique: 'slide' as Technique, velocity: 0.85 },
-      { string: 2, fret: 7, duration: '8n', technique: 'bend' as Technique, velocity: 0.95 },
-      { string: 2, fret: 5, duration: '4n', technique: 'vibrato' as Technique, velocity: 0.9 },
-    ],
+    notes: applyFingeringToLickNotes(shapeNotes.map((note, i) => ({
+      string: 2,
+      fret: shapeFrets[i],
+      duration: shapeDurations[i],
+      technique: shapeTechniques[i],
+      velocity: shapeVelocities[i],
+      pitch: note
+    }))),
     chordTarget: chord.name,
     style: 'jazz'
   });
@@ -1096,24 +1159,18 @@ export const getPhraseSuggestions = (
 
 /**
  * Внутренняя функция получения нот гаммы для аккорда
+ *
+ * Интервалы берутся из общего источника (src/music/tonic.ts), поэтому фразы
+ * по аккорду используют ту же гамму, что и весь остальной приложение:
+ * гармонический/мелодический минор и режимы арпеджио больше не
+ * подменяются мажорной гаммой.
  */
 function getScaleForChordInternal(root: string, mode: string): string[] {
-  const rootIdx = ALL_NOTES.indexOf(root);
+  const normalizedRoot = ENHARMONIC_MAP[root] ?? root;
+  const rootIdx = ALL_NOTES.indexOf(normalizedRoot);
   if (rootIdx === -1) return ['C', 'D', 'E', 'G', 'A'];
-  
-  const modeIntervals: Record<string, number[]> = {
-    major: [0, 2, 4, 5, 7, 9, 11],
-    minor: [0, 2, 3, 5, 7, 8, 10],
-    dorian: [0, 2, 3, 5, 7, 9, 10],
-    mixolydian: [0, 2, 4, 5, 7, 9, 10],
-    lydian: [0, 2, 4, 6, 7, 9, 11],
-    phrygian: [0, 1, 3, 5, 7, 8, 10],
-    locrian: [0, 1, 3, 5, 6, 8, 10],
-    pentatonic: [0, 2, 4, 7, 9],
-    blues: [0, 3, 5, 6, 7, 10],
-  };
-  
-  const intervals = modeIntervals[mode] || modeIntervals.major;
+
+  const intervals = MODE_INTERVALS[mode as Mode] ?? MODE_INTERVALS.major;
   return intervals.map(i => ALL_NOTES[(rootIdx + i) % 12]);
 }
 
@@ -1346,7 +1403,8 @@ export const generateSynchronizedSolo = (
         duration: durType,
         technique: technique,
         accent: useAccent,
-        velocity: useAccent ? 0.95 : 0.6
+        velocity: useAccent ? 0.95 : 0.6,
+        pitch: noteStr
       });
       
       currentBeat += durVal;
@@ -1377,7 +1435,8 @@ export const generateSynchronizedSolo = (
             duration: '8n',
             technique: 'none',
             accent: i % 2 === 0,
-            velocity: 0.7
+            velocity: 0.7,
+            pitch: note
           });
         }
       }
@@ -1390,6 +1449,7 @@ export const generateSynchronizedSolo = (
       const resolveNote = lastChordNotes[0] || keyNote;
       const fret = findFretForNote(resolveNote, lastNote.string, startFret - 2, startFret + 5);
       lastNote.fret = Math.max(0, Math.min(21, fret));
+      lastNote.pitch = resolveNote;
       lastNote.technique = 'vibrato';
       lastNote.duration = '2n';
       lastNote.beatDuration = 2;
@@ -1397,7 +1457,7 @@ export const generateSynchronizedSolo = (
       lastNote.accent = true;
     }
     
-    return { bars, totalBeats, chords, notes };
+    return { bars, totalBeats, chords, notes: applyFingeringToLickNotes(notes) };
   }
 
   // ============================================================
@@ -1556,7 +1616,8 @@ export const generateSynchronizedSolo = (
         duration: durType,
         technique: technique,
         accent: isStrongBeat,
-        velocity: isStrongBeat ? 0.9 : 0.6
+        velocity: isStrongBeat ? 0.9 : 0.6,
+        pitch: noteStr
       });
       
       barBeat += durVal;
@@ -1573,6 +1634,7 @@ export const generateSynchronizedSolo = (
       const resolveNote = chords[bars - 1].notes[0] || keyNote;
       const fret = findFretForNote(resolveNote, lastNote.string, startFret - 2, startFret + 5);
       lastNote.fret = Math.max(0, Math.min(21, fret));
+      lastNote.pitch = resolveNote;
       lastNote.technique = 'vibrato';
       lastNote.duration = '2n';
       lastNote.beatDuration = 2;
@@ -1581,5 +1643,5 @@ export const generateSynchronizedSolo = (
     }
   }
 
-  return { bars, totalBeats, chords, notes };
+  return { bars, totalBeats, chords, notes: applyFingeringToLickNotes(notes) };
 };

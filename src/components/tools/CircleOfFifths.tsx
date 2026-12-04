@@ -3,13 +3,19 @@
 import React, { useState, useEffect } from 'react';
 import { useMusic } from '../../context/MusicContext';
 import { useTranslation } from '../../context/LocaleContext';
+import {
+  CIRCLE_MAJOR_KEYS,
+  CIRCLE_MINOR_KEYS,
+  getCircleOfFifthsState,
+  isEnharmonicNote,
+  normalizeNote,
+} from '../../music/tonic';
 
-const KEYS_MAJOR = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
-const KEYS_MINOR = ['Am', 'Em', 'Bm', 'F#m', 'C#m', 'G#m', 'D#m', 'Bbm', 'Fm', 'Cm', 'Gm', 'Dm'];
+const KEYS_MAJOR = CIRCLE_MAJOR_KEYS;
+const KEYS_MINOR = CIRCLE_MINOR_KEYS;
 
-const ENHARMONIC_MAP: Record<string, string> = { 'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#' };
-const normalize = (note: string) => ENHARMONIC_MAP[note] || note;
-const isEnharmonic = (n1: string, n2: string) => normalize(n1) === normalize(n2);
+const normalize = (note: string) => normalizeNote(note);
+const isEnharmonic = (n1: string, n2: string) => isEnharmonicNote(n1, n2);
 
 const CircleOfFifths: React.FC = () => {
   const { t } = useTranslation();
@@ -25,16 +31,12 @@ const CircleOfFifths: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const isMinorMode = mode === 'minor';
-  
-  let activeIndex = KEYS_MAJOR.findIndex(k => isEnharmonic(k, keyNote));
-  if (activeIndex === -1) {
-    activeIndex = KEYS_MINOR.findIndex(k => isEnharmonic(k.replace('m', ''), keyNote));
-  }
-  // 🔥 ЕСЛИ НЕ НАШЛИ — СТАВИМ Em (индекс 1 в KEYS_MINOR)
-  if (activeIndex === -1) activeIndex = 1; // Em
-
-  const rotation = -activeIndex * 30;
+  // 🎡 Тоника выводится из выбранного лада: минорные типы тоники подсвечивают
+  // внутреннее кольцо, остальные — внешнее. Поворот круга считается по индексу
+  // подсвеченного сегмента, поэтому тоника всегда оказывается сверху.
+  const circle = getCircleOfFifthsState(keyNote, mode);
+  const isMinorMode = circle.ring === 'minor';
+  const rotation = circle.rotation;
 
   const SIZE = size;
   const CENTER = SIZE / 2;
@@ -199,7 +201,7 @@ const CircleOfFifths: React.FC = () => {
             fontWeight: 900, 
             lineHeight: 1 
           }}>
-            {keyNote}{isMinorMode ? 'm' : ''}
+            {circle.label}
           </div>
           <div style={{ 
             color: 'var(--accent)', 

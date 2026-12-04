@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type React from 'react';
 import { useMusic } from '../../context/MusicContext';
-import { generateSynchronizedSolo, getSuggestedNotesForChord, getPhraseSuggestions, predictNextNote, type SyncSoloData, type SuggestionNote, type PhraseSuggestion } from '../../services/AIEngine';
+import { generateSynchronizedSolo, getSuggestedNotesForChord, getPhraseSuggestions, predictNextNote, applyFingeringToLickNotes, type LickNote, type SyncSoloData, type SuggestionNote, type PhraseSuggestion } from '../../services/AIEngine';
 import { generateTips, type Tip } from '../../utils/tipsGenerator';
 import TablatureDisplay from '../fretboard/TablatureDisplay';
 import AnimatedTipBlock from '../tips/AnimatedTipBlock';
@@ -33,6 +33,7 @@ import {
   type MelodyRhythm,
 } from '../../music/generators';
 import { getStyleRule } from '../../music/styleRules';
+import { getModeHarmony, getModeTonic, getTonicChordName } from '../../music/tonic';
 import { generateArrangement, regenerateBar, regeneratePhrase } from '../../engines/ArrangementCoordinator';
 import { parseChord } from '../../utils/chordMath';
 import { isFretLabEasterEggSequence, notifyChordSelected, showSoloEasterEgg } from '../../utils/easterEggs';
@@ -165,6 +166,8 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     localStorage.getItem('fretlab_guitar_sound_mode') === 'synth' ? 'synth' : 'samples',
   );
   const [arrangement, setArrangement] = useState<FretLabArrangement | null>(null);
+  /** Мягкое предупреждение: часть нот не поместилась на грифе и была пропущена. */
+  const [fingeringWarning, setFingeringWarning] = useState<string | null>(null);
 
   useEffect(() => {
     localStorage.setItem('fretlab_guitar_sound_mode', guitarSoundMode);
@@ -258,7 +261,6 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   // ============================================
   const generateProgression = (seed = variationSeed) => {
     const chords = getDiatonicChords();
-    setDiatonicChords(chords);
 
     // 🔥 Fallback: для arpeggio/altered/pentatonic/blues getDiatonicChords() может вернуть [] (scale.length < 7)
     const isShortScaleMode = [
@@ -267,6 +269,23 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     ].includes(mode);
 
     const root = keyNote || 'C';
+
+    // Рекомендуемая гармония лада — тот же набор, что показывает панель
+    // «Диатоническая гармония» (для блюза: E7 → A7 → B7).
+    const harmony = getModeHarmony(root, mode);
+    const isArpeggioMode = ['maj7_arp', 'min7_arp', 'dom7_arp', 'dom9_arp'].includes(mode);
+    const useHarmony = harmony.length > 0 && !isArpeggioMode;
+
+    const harmonyChords = harmony.map(h => ({
+      baseRoman: h.roman,
+      triad: h.chord,
+      seventhChord: h.chord,
+      ninthChord: h.chord,
+      eleventhChord: h.chord,
+    }));
+
+    setDiatonicChords(useHarmony ? harmonyChords : chords);
+
     const fallbackTriadRoots: string[] = (() => {
       const scaleNotes = getScaleNotes();
       const scaleRoot = scaleNotes.length > 0 ? scaleNotes : ['C','D','E','G','A'];
@@ -280,9 +299,11 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       return result;
     })();
 
-    const effectiveChords = chords.length > 0
-      ? chords
-      : (isShortScaleMode ? fallbackTriadRoots.map((r, i) => ({ baseRoman: String(i), triad: r + '', seventhChord: r + '', ninthChord: r + '', eleventhChord: r + '' })) : []);
+    const effectiveChords = useHarmony
+      ? harmonyChords
+      : (chords.length > 0
+        ? chords
+        : (isShortScaleMode ? fallbackTriadRoots.map((r, i) => ({ baseRoman: String(i), triad: r + '', seventhChord: r + '', ninthChord: r + '', eleventhChord: r + '' })) : []));
 
     // 🔥 FIX: Даже если effectiveChords пустой — создаём фоллбэк на основе keyNote
     if (effectiveChords.length === 0) {
@@ -306,27 +327,18 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
 
     if (effectiveChords.length > 0) {
       
-      let chordSuffix = '';
-      let useChordType: 'triad' | 'seventh' | 'ninth' | 'altered' = 'triad';
-      
-      if (mode === 'maj7_arp') {
-        useChordType = 'seventh';
-        chordSuffix = 'maj7';
-      } else if (mode === 'min7_arp') {
-        useChordType = 'seventh';
-        chordSuffix = 'm7';
-      } else if (mode === 'dom7_arp') {
-        useChordType = 'seventh';
-        chordSuffix = '7';
-      } else if (mode === 'dom9_arp') {
-        useChordType = 'ninth';
-        chordSuffix = '9';
-      } else if (mode === 'altered') {
-        useChordType = 'altered';
-        chordSuffix = '7#9';
-      }
+      // Тип аккорда тоники и его суффикс берём из общего источника
+      // (src/music/tonic.ts) — так квинтовый круг, диатоника и генератор
+      // показывают одну и ту же тонику.
+      const tonic = getModeTonic(mode);
+      const chordSuffix = tonic.chordSuffix;
+      const useChordType = tonic.chordType;
       
       const getChordName = (chord: any, index: number): string => {
+        // Для ладов с явной гармонией (блюз, пентатоника, altered) название
+        // аккорда уже готово — берём его как есть.
+        if (useHarmony) return chord?.triad || root;
+
         const rootNote = chord?.triad?.replace(/[^A-G#b]/g, '') || root;
         
         if (useChordType === 'altered') {
@@ -584,6 +596,21 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     setCurrentPlayBar(-1);
   };
 
+  /**
+   * Пересчитывает аппликатуру нот фингеринг-солвером.
+   *
+   * Если больше 10% нот не поместилось на грифе — показываем мягкое
+   * предупреждение. Сами ноты при этом не теряются: солвер подбирает
+   * играбельную аппликатуру для всех остальных.
+   */
+  const fingerNotes = <T extends LickNote>(notes: T[]): T[] => {
+    const fingered = applyFingeringToLickNotes(notes);
+    setFingeringWarning(
+      fingered.length < notes.length * 0.9 ? t.soloGenerator.fingeringWarning : null,
+    );
+    return fingered;
+  };
+
   const executeGeneration = (
     targetProgression: { name: string; notes: string[] }[],
     seed = variationSeed,
@@ -672,13 +699,15 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
 
         const melody = coordinated.melody;
         nextArrangement.melody = melody;
-        newSolo.notes = melody.map(note => ({
+        newSolo.notes = fingerNotes(melody.map(note => ({
           string: note.string,
           fret: note.fret,
           isRest: note.isRest,
           beatStart: note.beatStart,
           beatDuration: note.durationBeats,
           duration: note.duration,
+          pitch: note.pitch,
+          position: note.position,
           technique: note.articulation === 'harmonic'
             ? 'none'
             : note.articulation === 'palm-mute'
@@ -687,7 +716,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
           techniques: note.techniques ?? [],
           accent: note.accent,
           velocity: note.velocity,
-        }));
+        })));
         setSoloData(newSolo);
         setArrangement(nextArrangement);
         setBassNotes(nextArrangement.bass.map(event => ({
@@ -740,13 +769,15 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     })));
     setSoloData({
       ...soloData,
-      notes: nextArrangement.melody.map(note => ({
+      notes: fingerNotes(nextArrangement.melody.map(note => ({
         string: note.string,
         fret: note.fret,
         isRest: note.isRest,
         beatStart: note.beatStart,
         beatDuration: note.durationBeats,
         duration: note.duration ?? '8n',
+        pitch: note.pitch,
+        position: note.position,
         technique: note.articulation === 'harmonic'
           ? 'none'
           : note.articulation === 'palm-mute'
@@ -755,7 +786,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
         techniques: note.techniques ?? [],
         accent: note.accent,
         velocity: note.velocity,
-      })),
+      }))),
     });
     setEditingBarIndex(null);
   };
@@ -784,13 +815,15 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     })));
     setSoloData({
       ...soloData,
-      notes: nextArrangement.melody.map(note => ({
+      notes: fingerNotes(nextArrangement.melody.map(note => ({
         string: note.string,
         fret: note.fret,
         isRest: note.isRest,
         beatStart: note.beatStart,
         beatDuration: note.durationBeats,
         duration: note.duration ?? '8n',
+        pitch: note.pitch,
+        position: note.position,
         technique: note.articulation === 'harmonic'
           ? 'none'
           : note.articulation === 'palm-mute'
@@ -799,7 +832,7 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
         techniques: note.techniques ?? [],
         accent: note.accent,
         velocity: note.velocity,
-      })),
+      }))),
     });
     setEditingBarIndex(null);
   };
@@ -1129,7 +1162,7 @@ const totalBars = progression.length || 4;
         <div>
 <h2 style={{ margin: '0 0 8px 0', fontSize: isMobile ? '20px' : '26px', fontWeight: 800, lineHeight: 1.2, color: 'var(--text-primary)' }}>{t.soloGenerator.studio}</h2>
           <div style={{ display: 'flex', gap: isMobile ? '6px' : '12px', fontSize: isMobile ? '10px' : '12px', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
-            <span>{t.soloGenerator.key}: <strong style={{ color: 'var(--accent)' }}>{keyNote} {mode.replace(/_/g, ' ')}</strong></span>
+            <span>{t.soloGenerator.key}: <strong style={{ color: 'var(--accent)' }}>{getTonicChordName(keyNote, mode)} ({mode.replace(/_/g, ' ')})</strong></span>
             <span>{t.soloGenerator.time}: <strong>{timeSignature.beats}/{timeSignature.noteValue}</strong></span>
           </div>
         </div>
@@ -1308,6 +1341,24 @@ const totalBars = progression.length || 4;
           )}
         </div>
       </div>
+
+      {fingeringWarning && (
+        <div
+          role="status"
+          style={{
+            padding: '10px 14px',
+            borderRadius: '8px',
+            border: '1px solid var(--accent)',
+            background: 'var(--bg-secondary)',
+            color: 'var(--text-primary)',
+            fontSize: '13px',
+            fontWeight: 600,
+            lineHeight: 1.4,
+          }}
+        >
+          {fingeringWarning}
+        </div>
+      )}
 
       <div style={{ 
         display: 'flex', 
