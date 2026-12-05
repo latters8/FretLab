@@ -224,7 +224,7 @@ export const useRecordingAnalyzer = () => {
     }
   }, [getScaleNotes, noteEvents, buildSummary]);
 
-  const startRecording = useCallback(async () => {
+  const startRecording = useCallback(async (): Promise<boolean> => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: false },
@@ -250,9 +250,11 @@ export const useRecordingAnalyzer = () => {
       setSummary(null);
       setIsRecording(true);
       rafIdRef.current = requestAnimationFrame(tick);
+      return true;
     } catch (err) {
       console.error('Microphone error:', err);
       alert('Разреши доступ к микрофону, чтобы записать и проанализировать игру.');
+      return false;
     }
   }, [tick]);
 

@@ -455,3 +455,179 @@
     max-height: 320px;
   }
 }
+
+/* ============================================================
+   РАЗБОР ФРАГМЕНТА И ПРАКТИКА С МАСТЕРОМ
+   ============================================================ */
+
+.legendary__practice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.legendary__panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+}
+
+.legendary__panel-title {
+  margin: 0 0 12px;
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.legendary__analysis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.legendary__fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.legendary__fact dt {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.legendary__fact dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.legendary__fact-hint {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.legendary__fact-techniques {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.legendary__practice-hint {
+  margin: 0 0 14px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.legendary__practice-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.legendary__practice-live {
+  font-size: var(--text-sm);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.legendary__result {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-color);
+}
+
+.legendary__score {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.legendary__score strong {
+  font-size: 28px;
+  font-weight: 900;
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+
+.legendary__score span {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.legendary__result-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.legendary__result-warning {
+  margin: 10px 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}
+
+.legendary__result-title {
+  margin: 14px 0 6px;
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.legendary__divergences {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+}
+
+.legendary__divergences li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.legendary__divergence-time {
+  color: var(--text-muted);
+  min-width: 52px;
+}
+
+.legendary__divergence-expected {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.legendary__divergence-played {
+  color: var(--color-danger);
+}
+
+.legendary__divergence-more {
+  color: var(--text-muted);
+}
+
+.legendary__result-ok {
+  margin: 12px 0 0;
+  font-size: var(--text-sm);
+  color: var(--accent);
+}
+

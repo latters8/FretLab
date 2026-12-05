@@ -196,7 +196,7 @@ export const REAL_SOLO_FIGURES: MelodicFigure[] = [
     id: 'solo-sixteenths-plus-quarter',
     name: 'Четыре шестнадцатые и четверть',
     styles: ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Punk Rock'],
-    offsets: [0, 2, 3, 5],
+    offsets: [0, 2, 3, 5, 7],
     rhythm: [0.25, 0.25, 0.25, 0.25, 1],
     origin: 'scaleTone',
     legato: false,

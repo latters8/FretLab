@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import * as Tone from 'tone';
 import { audioManager, type GuitarSoundMode } from '../../services/AudioManager';
+import { mergeTiedNotes } from '../../music/legendary/analysis';
 import { beatsPerBar, type LegendaryLibrary, type LegendarySolo } from '../../music/legendary/library.ts';
 import { loadLegendaryLibrary } from '../../music/legendary/loadLibrary.ts';
 import { derivePositions, notePosition, pitchClass } from '../../music/legendary/positions.ts';
-import type { ArticulationKind, LegendaryNote } from '../../music/legendary/types.ts';
+import type { LegendaryNote } from '../../music/legendary/types.ts';
 import { Button } from '../ui/Button';
 import LegendaryFretboard from './LegendaryFretboard.tsx';
+import LegendaryPractice from './LegendaryPractice.tsx';
 import LegendaryTab from './LegendaryTab.tsx';
+import { TECHNIQUE_LABELS } from './legendaryLabels';
 import './LegendarySolos.css';
 
 type SourceFilter = 'all' | LegendarySolo['source'];
@@ -32,22 +35,6 @@ const SOURCE_LABELS: Record<LegendarySolo['source'], string> = {
  * сгенерированная фраза, иначе оно давит на ухо и заглушает разбор.
  */
 const LEGENDARY_VELOCITY = 0.5;
-
-const TECHNIQUE_LABELS: Record<ArticulationKind, { ru: string; en: string }> = {
-  bend: { ru: 'Бенд', en: 'Bend' },
-  release: { ru: 'Отпускание', en: 'Release' },
-  vibrato: { ru: 'Вибрато', en: 'Vibrato' },
-  slide: { ru: 'Слайд', en: 'Slide' },
-  'hammer-on': { ru: 'Хаммер-он', en: 'Hammer-on' },
-  'pull-off': { ru: 'Пул-офф', en: 'Pull-off' },
-  legato: { ru: 'Легато', en: 'Legato' },
-  tap: { ru: 'Тап', en: 'Tap' },
-  harmonic: { ru: 'Гармоника', en: 'Harmonic' },
-  'palm-mute': { ru: 'Палм-мьют', en: 'Palm mute' },
-  staccato: { ru: 'Стаккато', en: 'Staccato' },
-  accent: { ru: 'Акцент', en: 'Accent' },
-  'let-ring': { ru: 'Ле-ринг', en: 'Let ring' },
-};
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -192,9 +179,11 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
     if (!solo) return [];
     const start = fromBar * bar;
     const end = toBar * bar;
-    return solo.notes
-      .filter((note) => note.start + note.duration > start && note.start < end)
-      .map((note) => ({ ...note, techniques: [...note.techniques] }));
+    const inFragment = solo.notes.filter(
+      (note) => note.start + note.duration > start && note.start < end,
+    );
+    // Связанные ноты — это одна нота: и в табулатуре, и в звуке, и в разборе.
+    return mergeTiedNotes(inFragment);
   }, [solo, fromBar, toBar, bar]);
 
   const fragmentBeats = useMemo(() => {
@@ -506,6 +495,17 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
             />
 
             <LegendaryFretboard notes={fragmentNotes} activePitches={activePitches} />
+
+            <LegendaryPractice
+              notes={fragmentNotes}
+              fragmentStart={fragmentBeats.start}
+              tempo={solo.tempo}
+              tempoScale={tempoScale}
+              beatsPerBar={bar}
+              isRu={isRu}
+              isPlaying={isPlaying}
+              onPlayReference={() => void playFragment()}
+            />
           </>
         ) : null}
       </section>
