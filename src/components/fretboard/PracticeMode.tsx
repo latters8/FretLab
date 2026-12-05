@@ -4,6 +4,15 @@ import * as Tone from 'tone';
 import { useEarTrainingAudio } from '../../hooks/useEarTrainingAudio';
 import { audioManager } from '../../services/AudioManager';
 import { generateEchoPhrase, type MelodyNote } from '../../engines/PhraseEchoEngine';
+import {
+  legendGuitarists,
+  legendLickToMelodyNotes,
+  lickBeats,
+  loadLegendLicks,
+  pickLegendLick,
+  transpositionForChord,
+} from '../../music/legendary/lickMaterial.ts';
+import type { LegendLick } from '../../music/legendary/library.ts';
 import { getChordScaleRecommendations } from '../../data/chordScaleMap';
 import { CHORD_TYPES } from '../../data/chordTypes';
 import { getScaleById } from '../../data/scales';
@@ -76,6 +85,12 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   const [level, setLevel] = useState(1);
   const [phrase, setPhrase] = useState<MelodyNote[]>([]);
   const [phrasePlaying, setPhrasePlaying] = useState(false);
+  const [materialSource, setMaterialSource] = useState<'generator' | 'legend'>('generator');
+  const [legendLicks, setLegendLicks] = useState<LegendLick[]>([]);
+  const [legendGuitarist, setLegendGuitarist] = useState('random');
+  const [legendLickTitle, setLegendLickTitle] = useState('');
+  const [transposeSemitones, setTransposeSemitones] = useState(0);
+  const [followChord, setFollowChord] = useState(true);
   const [recordingAnswer, setRecordingAnswer] = useState(false);
   const [answerResult, setAnswerResult] = useState('');
   const phraseTimers = useRef<number[]>([]);
@@ -84,7 +99,9 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   const { isRecording, error: microphoneError, detectedNotes, startRecording, stopRecording } = useEarTrainingAudio();
 
   const activeChord = progression[activeBar] ?? progression[0];
-  const parsedChord = parseChord(activeChord);
+  // Разбор аккорда должен быть стабильным: от него зависит колбэк выбора
+  // фразы, а новый объект на каждом рендере запускал бы бесконечный цикл.
+  const parsedChord = useMemo(() => parseChord(activeChord), [activeChord]);
   const chordQuality = parsedChord?.quality ?? '';
   const chordNoteNames = parsedChord
     ? parsedChord.intervals.map(interval => NOTES[(parsedChord.root + interval) % 12])
@@ -121,10 +138,44 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   }, [backingLevel, isBackingPlaying, progression, practiceBpm]);
 
   useEffect(() => {
+    if (materialSource === 'legend') {
+      let cancelled = false;
+      loadLegendLicks({ bars: 4, minNotes: 3, maxPerSolo: 8 })
+        .then(licks => {
+          if (cancelled) return;
+          setLegendLicks(licks);
+        })
+        .catch(() => {
+          if (!cancelled) setAnswerResult(isRu ? 'Не удалось загрузить фразы' : 'Failed to load the phrases');
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
     const seed = `${Date.now()}-${activeChord}-${scaleId}-${level}`;
     setPhrase(generateEchoPhrase(activeChord, scaleId, level, seed, targetPosition));
     setAnswerResult('');
-  }, [activeChord, scaleId, level, targetPosition]);
+    return undefined;
+  }, [activeChord, scaleId, level, targetPosition, materialSource, isRu]);
+
+  // Фразы Legend Licks живут своей жизнью: их ритм не меняется при смене
+  // аккорда, а транспозиция подстраивается под гармонию.
+  const pickLegendPhrase = useCallback(() => {
+    if (legendLicks.length === 0) return;
+    const lick = pickLegendLick(legendLicks, legendGuitarist);
+    if (!lick) return;
+    const root = parsedChord?.root ?? 0;
+    const shift = (followChord ? transpositionForChord(lick.notes, root) : 0) + transposeSemitones;
+    setPhrase(legendLickToMelodyNotes(lick.notes, lickBeats(lick), shift));
+    setLegendLickTitle(lick.title);
+    setAnswerResult('');
+  }, [legendLicks, legendGuitarist, followChord, transposeSemitones, parsedChord]);
+
+  useEffect(() => {
+    if (materialSource === 'legend' && legendLicks.length > 0) {
+      pickLegendPhrase();
+    }
+  }, [materialSource, legendLicks, pickLegendPhrase]);
 
   useEffect(() => {
     if (isRecording) wasRecordingRef.current = true;
@@ -186,9 +237,13 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   }, [stopRecording]);
 
   const regeneratePhrase = useCallback(() => {
+    if (materialSource === 'legend') {
+      pickLegendPhrase();
+      return;
+    }
     setPhrase(generateEchoPhrase(activeChord, scaleId, level, `${Date.now()}-${Math.random()}`, targetPosition));
     setAnswerResult('');
-  }, [activeChord, level, scaleId, targetPosition]);
+  }, [activeChord, level, scaleId, targetPosition, materialSource, pickLegendPhrase]);
 
   const handlePlayPhrase = async () => {
     phraseTimers.current.forEach(window.clearTimeout);
@@ -451,14 +506,24 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
       <div style={{ ...panelStyle, marginTop: 12 }}>
         <div className="practice-mode__phrase-header">
           <div>
-            <h4 style={{ margin: 0 }}>{isRu ? 'Эхо-фраза' : 'Echo phrase'}</h4>
+            <h4 style={{ margin: 0 }}>
+              {materialSource === 'legend'
+                ? isRu ? 'Фраза легенды' : 'Legend phrase'
+                : isRu ? 'Эхо-фраза' : 'Echo phrase'}
+            </h4>
             <p style={{ margin: '5px 0 0', color: 'var(--text-secondary)' }}>
-              {isRu ? `Уровень ${level} · ${activeChord} · ${currentScale.name}` : `Level ${level} · ${activeChord} · ${currentScale.name}`}
+              {materialSource === 'legend'
+                ? legendLickTitle
+                  ? `${legendLickTitle} · ${isRu ? 'ритм оригинала' : 'original rhythm'}`
+                  : isRu ? 'Загрузка фраз…' : 'Loading phrases…'
+                : isRu ? `Уровень ${level} · ${activeChord} · ${currentScale.name}` : `Level ${level} · ${activeChord} · ${currentScale.name}`}
             </p>
           </div>
           <div className="practice-mode__phrase-actions">
             <Button variant="secondary" size="md" onClick={regeneratePhrase}>
-              {isRu ? '↻ Новая фраза' : '↻ New phrase'}
+              {materialSource === 'legend'
+                ? isRu ? '↻ Другая фраза' : '↻ Another phrase'
+                : isRu ? '↻ Новая фраза' : '↻ New phrase'}
             </Button>
             <Button variant="secondary" size="md" onClick={handlePlayPhrase} disabled={phrasePlaying}>
               {phrasePlaying ? (isRu ? 'Играет…' : 'Playing…') : (isRu ? '▶ Слушать' : '▶ Hear phrase')}
@@ -472,6 +537,80 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
             </Button>
           </div>
         </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginTop: 12 }}>
+          <div style={{ display: 'inline-flex', gap: 6 }}>
+            <Button
+              variant={materialSource === 'generator' ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => setMaterialSource('generator')}
+            >
+              {isRu ? 'Генератор' : 'Generator'}
+            </Button>
+            <Button
+              variant={materialSource === 'legend' ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => setMaterialSource('legend')}
+            >
+              Legend Licks
+            </Button>
+          </div>
+
+          {materialSource === 'legend' ? (
+            <>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                <span style={{ color: 'var(--text-secondary)' }}>{isRu ? 'Гитарист' : 'Guitarist'}</span>
+                <select
+                  value={legendGuitarist}
+                  onChange={(event) => setLegendGuitarist(event.target.value)}
+                  style={{
+                    height: 32,
+                    borderRadius: 8,
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-primary)',
+                    color: 'var(--text-primary)',
+                    padding: '0 8px',
+                    fontSize: 13,
+                  }}
+                >
+                  <option value="random">{isRu ? 'Случайно' : 'Random'}</option>
+                  {legendGuitarists(legendLicks).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  {isRu ? 'Транспозиция' : 'Transpose'} {transposeSemitones > 0 ? '+' : ''}{transposeSemitones}
+                </span>
+                <input
+                  type="range"
+                  min={-12}
+                  max={12}
+                  step={1}
+                  value={transposeSemitones}
+                  onChange={(event) => setTransposeSemitones(Number(event.target.value))}
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+              </label>
+
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={followChord}
+                  onChange={(event) => setFollowChord(event.target.checked)}
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  {isRu ? 'Подстроить под аккорд' : 'Follow the chord'}
+                </span>
+              </label>
+            </>
+          ) : null}
+        </div>
+
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 14 }} aria-label={isRu ? 'Ноты фразы' : 'Phrase notes'}>
           {phrase.map((note, index) => (
             <span key={`${index}-${note.pitch || 'rest'}`} style={{ display: 'inline-flex', flexDirection: 'column', minWidth: 48, alignItems: 'center', padding: '7px 10px', borderRadius: 8, background: 'var(--bg-secondary)' }}>

@@ -12,6 +12,7 @@ import ChordDictionary from '../tools/ChordDictionary';
 import SoloGenerator from '../tools/SoloGenerator';
 import EarTrainer from '../tools/EarTrainer';
 import RecordingAnalyzer from '../tools/RecordingAnalyzer';
+import LegendarySolos from '../tools/LegendarySolos';
 import PracticeDashboard from '../PracticeDashboard';
 import GameRoom from '../GameRoom/GameRoom';
 import SEOHead from '../SEOHead';
@@ -19,7 +20,7 @@ import { RigPanel } from '../FretLabRig/RigPanel';
 import { useMusic } from '../../context/MusicContext';
 import { useTranslation } from '../../context/LocaleContext';
 
-type ModuleType = 'engine' | 'improvisation' | 'dictionary' | 'autotab' | 'rig' | 'practice' | 'gameroom' | 'earTrainer' | 'phraseDetector';
+type ModuleType = 'engine' | 'improvisation' | 'dictionary' | 'autotab' | 'rig' | 'practice' | 'gameroom' | 'earTrainer' | 'phraseDetector' | 'legendary';
 
 const MODULE_SLUGS: Record<ModuleType, string> = {
   engine: 'fretboard',
@@ -31,6 +32,7 @@ const MODULE_SLUGS: Record<ModuleType, string> = {
   gameroom: 'games',
   earTrainer: 'ear-trainer',
   phraseDetector: 'phrase-detector',
+  legendary: 'legendary-solos',
 };
 
 const MODULES_BY_SLUG: Record<string, ModuleType> = {
@@ -43,6 +45,7 @@ const MODULES_BY_SLUG: Record<string, ModuleType> = {
   games: 'gameroom',
   'ear-trainer': 'earTrainer',
   'phrase-detector': 'phraseDetector',
+  'legendary-solos': 'legendary',
 };
 
 const getModuleFromHash = (): ModuleType =>
@@ -153,7 +156,7 @@ case 'OPEN_ENGINE':
     const handleKeyPress = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '9') {
         e.preventDefault();
-        const modules: ModuleType[] = ['engine', 'improvisation', 'dictionary', 'autotab', 'rig', 'practice', 'gameroom', 'earTrainer', 'phraseDetector'];
+        const modules: ModuleType[] = ['engine', 'improvisation', 'dictionary', 'autotab', 'rig', 'practice', 'gameroom', 'earTrainer', 'phraseDetector', 'legendary'];
         const index = parseInt(e.key) - 1;
         if (index < modules.length) {
           updateModuleHash(modules[index]);
@@ -184,6 +187,7 @@ case 'OPEN_ENGINE':
     gameroom: { icon: '▦', title: t.nav.gameroom, mobileTitle: locale === 'ru' ? 'Игры' : 'Games' },
     earTrainer: { icon: '🎧', title: t.nav.earTrainer, mobileTitle: locale === 'ru' ? 'Слух' : 'Ear' },
     phraseDetector: { icon: '🎙', title: t.nav.phraseDetector, mobileTitle: locale === 'ru' ? 'Фразы' : 'Phrases' },
+    legendary: { icon: '🎼', title: t.nav.legendary, mobileTitle: locale === 'ru' ? 'Соло' : 'Solos' },
   };
 
   const pageDescriptions: Record<ModuleType, string> = locale === 'ru'
@@ -197,6 +201,7 @@ case 'OPEN_ENGINE':
       gameroom: 'Сделайте паузу и выберите браузерную игру из коллекции FretLab.',
       earTrainer: 'Тренируйте слух: распознавайте ноты, интервалы, мелодии и аккорды.',
       phraseDetector: 'Запишите сыгранную фразу и разберите её ноты, интонацию и ритм.',
+      legendary: 'Готовые сольные партии легендарных гитаристов: слушайте, читайте табулатуру, разбирайте по фрагментам и зацикливайте такты.',
     }
     : {
       engine: 'Explore notes and scales across the fretboard, choose a key, and hear what you are learning.',
@@ -208,6 +213,7 @@ case 'OPEN_ENGINE':
       gameroom: 'Take a break and choose a browser game from the FretLab collection.',
       earTrainer: 'Train your ear by identifying notes, intervals, melodies, and chords.',
       phraseDetector: 'Record a phrase and review its notes, intonation, and rhythm.',
+      legendary: 'Finished solos by legendary guitarists: listen, read the tab, study them in fragments, and loop the bars.',
     };
 
   const renderNavIcon = (module: ModuleType) => {
@@ -346,6 +352,17 @@ case 'OPEN_ENGINE':
           </main>
         );
 
+      case 'legendary':
+        return (
+          <main className="center-column">
+            <section className="page-context" aria-label={NAV_MODULES.legendary.title}>
+              <p className="page-context__eyebrow">{NAV_MODULES.legendary.title}</p>
+              <p className="page-context__description">{pageDescriptions.legendary}</p>
+            </section>
+            <LegendarySolos locale={locale} />
+          </main>
+        );
+
       default:
         return null;
     }
@@ -397,6 +414,11 @@ dictionary: {
       description: t.seo.phraseDetectorDesc,
       keywords: 'guitar phrase analysis, phrase detector, анализ гитарной фразы, детектор фраз',
     },
+    legendary: {
+      title: t.nav.legendary,
+      description: pageDescriptions.legendary,
+      keywords: 'legendary guitar solos, rock solo tab, сольные партии легендарных гитаристов, табулатура соло',
+    },
   };
 
   const currentSeo = seoByModule[activeModule];
@@ -428,6 +450,7 @@ dictionary: {
             {renderNavIcon('gameroom')}
             {renderNavIcon('earTrainer')}
             {renderNavIcon('phraseDetector')}
+            {renderNavIcon('legendary')}
             <div className="sidebar-footer desktop-only">
               <span className="version-text">v2.0.0</span>
               <span className="shortcut-text">Ctrl+1-9</span>

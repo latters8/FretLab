@@ -6,6 +6,7 @@
     "module": "esnext",
     "types": ["vite/client", "node"], 
     "allowArbitraryExtensions": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
 
     /* Bundler mode */
@@ -22,5 +23,5 @@
     "noUnusedParameters": false
     //"erasableSyntaxOnly": true,
   },
-  "include": ["src", "runFactory.ts"]
+  "include": ["src", "runFactory.ts", "scripts"]
 }

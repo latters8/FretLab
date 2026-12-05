@@ -34,6 +34,7 @@ nav: {
     gameroom: 'Игровая комната',
     earTrainer: 'Тренажёр слуха',
     phraseDetector: 'Детектор фраз',
+    legendary: 'Легендарные соло',
   },
   header: {
     key: 'Тональность',

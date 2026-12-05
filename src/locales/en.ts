@@ -36,6 +36,7 @@ nav: {
     gameroom: 'Game Room',
     earTrainer: 'Ear Trainer',
     phraseDetector: 'Phrase Detector',
+    legendary: 'Legendary Solos',
   },
   header: {
     key: 'Key',
