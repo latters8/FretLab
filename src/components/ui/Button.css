@@ -95,11 +95,12 @@
 .fl-button--ghost {
   background: transparent;
   color: var(--text-primary);
-  border-color: transparent;
+  border-color: var(--border-color);
 }
 
 .fl-button--ghost:hover:not(:disabled):not(.fl-button--loading) {
   background: var(--bg-hover);
+  border-color: var(--accent);
   color: var(--accent);
 }
 

@@ -1011,6 +1011,14 @@ summary {
   isolation: isolate;
 }
 
+/* Запасная рамка для кнопок, у которых своего стиля нет. Специчность
+   нулевая (`:where`), поэтому любой класс кнопки переопределяет её своим
+   цветом, а инлайновые `border: none` (иконки, ноты грифа) остаются как
+   есть. */
+:where(button, summary) {
+  border: 1px solid var(--border-color);
+}
+
 button:not(.fretboard__note)::before,
 summary::before {
   content: '';
