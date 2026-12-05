@@ -10,10 +10,10 @@
 import type { MelodyNote } from '../../engines/PhraseEchoEngine';
 import {
   extractLicks,
-  unpackLibrary,
   type LegendaryLibrary,
   type LegendLick,
 } from './library.ts';
+import { loadLegendaryLibrary } from './loadLibrary.ts';
 import { pitchToPosition } from './positions.ts';
 import type { LegendaryNote } from './types.ts';
 
@@ -39,8 +39,7 @@ let cachedLibrary: LegendaryLibrary | null = null;
  */
 export async function loadLegendLicks(options: LegendLickOptions = {}): Promise<LegendLick[]> {
   if (cachedLicks) return cachedLicks;
-  const module = await import('../../data/legendaryLibrary.json');
-  const library = unpackLibrary(module.default as never);
+  const library = await loadLegendaryLibrary();
   cachedLibrary = library;
   const licks: LegendLick[] = [];
   for (const solo of library.solos) {

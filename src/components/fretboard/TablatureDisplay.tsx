@@ -1,7 +1,17 @@
 // src/components/fretboard/TablatureDisplay.tsx
 
+import { forwardRef } from 'react';
 import type React from 'react';
 import { type LickNote } from '../../services/AIEngine';
+
+/**
+ * X-координата первой ноты в табулатуре.
+ *
+ * Значение общее для всех, кто двигает указатель по табу: координата ноты в
+ * SVG совпадает с её смещением внутри прокручиваемого контейнера.
+ */
+export const TAB_START_X = 80;
+export const TAB_START_X_COMPACT = 60;
 
 interface TablatureDisplayProps {
   notes: LickNote[];
@@ -14,19 +24,22 @@ interface TablatureDisplayProps {
   compact?: boolean;
 }
 
-const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
-  notes,
-  activeStep = -1,
-  isGenerating = false,
-  height = 200,
-  noteSpacing = 85,
-  showStrings = true,
-  showFretNumbers = true,
-  compact = false
-}) => {
+const TablatureDisplay = forwardRef<HTMLDivElement, TablatureDisplayProps>(function TablatureDisplay(
+  {
+    notes,
+    activeStep = -1,
+    isGenerating = false,
+    height = 200,
+    noteSpacing = 85,
+    showStrings = true,
+    showFretNumbers = true,
+    compact = false
+  },
+  ref,
+) {
   const stringSpacing = compact ? 20 : 26; 
   const startY = compact ? 30 : 45;
-  const startX = compact ? 60 : 80;
+  const startX = compact ? TAB_START_X_COMPACT : TAB_START_X;
   const noteSize = compact ? 24 : 32; 
 
   // ============================================
@@ -127,11 +140,14 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
 
   if (!notes || notes.length === 0) {
     return (
-      <div style={{ 
-        color: 'var(--text-muted)', fontWeight: 800, fontSize: '14px', 
-        textAlign: 'center', padding: '40px 0', border: '1px dashed var(--border-color)', 
-        borderRadius: '8px', background: 'var(--bg-secondary)' 
-      }}>
+      <div
+        ref={ref}
+        style={{ 
+          color: 'var(--text-muted)', fontWeight: 800, fontSize: '14px', 
+          textAlign: 'center', padding: '40px 0', border: '1px dashed var(--border-color)', 
+          borderRadius: '8px', background: 'var(--bg-secondary)' 
+        }}
+      >
         {isGenerating ? 'GENERATING...' : 'NO DATA AVAILABLE'}
       </div>
     );
@@ -140,10 +156,13 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
   const totalWidth = startX + notes.length * noteSpacing + 100;
 
   return (
-    <div style={{ 
-      width: '100%', overflowX: 'auto', background: 'var(--bg-panel)', 
-      borderRadius: '8px', border: '1px solid var(--border-color)', position: 'relative' 
-    }}>
+    <div 
+      ref={ref}
+      style={{ 
+        width: '100%', overflowX: 'auto', background: 'var(--bg-panel)', 
+        borderRadius: '8px', border: '1px solid var(--border-color)', position: 'relative' 
+      }}
+    >
       {isGenerating && (
         <div style={{ position: 'absolute', inset: 0, background: 'rgba(15,16,20,0.8)', backdropFilter: 'blur(4px)', zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)', fontWeight: 900, letterSpacing: '2px' }}>
           ANALYZING FRETBOARD...
@@ -308,6 +327,6 @@ const TablatureDisplay: React.FC<TablatureDisplayProps> = ({
       </svg>
     </div>
   );
-};
+});
 
 export default TablatureDisplay;

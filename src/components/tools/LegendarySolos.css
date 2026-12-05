@@ -135,6 +135,17 @@
   padding: 12px 4px;
 }
 
+.legendary__error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.legendary__error p {
+  margin: 0;
+}
+
 .legendary__detail {
   background: var(--bg-panel);
   border: 1px solid var(--border-color);

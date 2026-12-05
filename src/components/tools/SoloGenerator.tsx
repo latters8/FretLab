@@ -5,7 +5,8 @@ import type React from 'react';
 import { useMusic } from '../../context/MusicContext';
 import { generateSynchronizedSolo, getSuggestedNotesForChord, getPhraseSuggestions, predictNextNote, applyFingeringToLickNotes, type LickNote, type SyncSoloData, type SuggestionNote, type PhraseSuggestion } from '../../services/AIEngine';
 import { generateTips, type Tip } from '../../utils/tipsGenerator';
-import TablatureDisplay from '../fretboard/TablatureDisplay';
+import TablatureDisplay, { TAB_START_X } from '../fretboard/TablatureDisplay';
+import { tabScrollTarget } from './tabFollow';
 import AnimatedTipBlock from '../tips/AnimatedTipBlock';
 import StudioMixer from './StudioMixer';
 import PhraseSuggestionOverlay from './PhraseSuggestionOverlay';
@@ -88,6 +89,25 @@ function findActiveNoteIndex(data: SyncSoloData, beat: number): number {
   );
 }
 
+/**
+ * Ширина шага табулатуры: чем больше нот в партии, тем плотнее сетка.
+ *
+ * Функция живёт вне компонента, потому что сама табулатура и указатель
+ * должны считать шаг одинаково — иначе окно уезжает не туда.
+ */
+function tabNoteSpacing(data: SyncSoloData | null): number {
+  if (!data) return 85;
+  const totalNotes = data.notes.filter((note) => !note.isRest).length;
+  const idealNotes = data.totalBeats * 2;
+  const baseSpacing = 85;
+  const minSpacing = 30;
+  const maxSpacing = 120;
+  if (totalNotes === 0) return baseSpacing;
+  const ratio = totalNotes / idealNotes;
+  const spacing = baseSpacing / ratio;
+  return Math.max(minSpacing, Math.min(maxSpacing, spacing));
+}
+
 const SoloGenerator: React.FC = () => {
   const { t } = useTranslation();
   const { keyNote, mode, bpm, timeSignature, getScaleNotes, getDiatonicChords, setKeyNote, setMode, setBpm, setTimeSignature } = useMusic();
@@ -153,7 +173,8 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
 
   // 🎯 НОВЫЕ СОСТОЯНИЯ ДЛЯ SOLO ТРЕКА
   const [currentPlayBar, setCurrentPlayBar] = useState<number>(-1);
-  const tabContainerRef = useRef<HTMLDivElement | null>(null);
+  /** Прокручиваемое окно табулатуры: за указателем едет оно само. */
+  const tabScrollRef = useRef<HTMLDivElement | null>(null);
 
   // 🎸 Состояния баса
   const [isBassOn] = useState(true);
@@ -877,12 +898,16 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
         return;
       }
 
-      if (tabContainerRef.current && isSoloOn) {
+      // Табулатура не помещается в окно, поэтому окно едет за активной
+      // нотой. Прокрутка идёт по горизонтали: координата ноты в табе и её
+      // смещение внутри прокручиваемой области совпадают.
+      const tab = tabScrollRef.current;
+      if (tab && isSoloOn) {
         const activeIndex = findActiveNoteIndex(data, progress * data.totalBeats);
-        const activeNote = data.notes[activeIndex];
-        if (activeNote && !activeNote.isRest) {
-          const target = activeNote.string * 26;
-          tabContainerRef.current.scrollTop = Math.max(0, target - 80);
+        if (activeIndex >= 0) {
+          const noteX = TAB_START_X + activeIndex * tabNoteSpacing(data);
+          const maxScroll = tab.scrollWidth - tab.clientWidth;
+          tab.scrollLeft = tabScrollTarget(noteX, tab.clientWidth, maxScroll);
         }
       }
 
@@ -949,22 +974,7 @@ const totalBars = progression.length || 4;
   const SOLO_Y = 90;
   const TAB_Y = 160;
 
-  const getNoteSpacing = () => {
-    if (!soloData) return 85;
-    const totalNotes = soloData.notes.filter(n => !n.isRest).length;
-    const totalBeats = soloData.totalBeats;
-    const idealNotes = totalBeats * 2;
-    const baseSpacing = 85;
-    const minSpacing = 30;
-    const maxSpacing = 120;
-    if (totalNotes === 0) return baseSpacing;
-    const ratio = totalNotes / idealNotes;
-    let spacing = baseSpacing / ratio;
-    return Math.max(minSpacing, Math.min(maxSpacing, spacing));
-  };
-
-  const noteSpacing = getNoteSpacing();
-
+  const noteSpacing = tabNoteSpacing(soloData);
   const getSuggestedChords = (currentChord: string): string[] => {
     const rootMatch = currentChord.match(/^[A-G][b#]?/);
     const root = rootMatch ? rootMatch[0] : keyNote;
@@ -1619,7 +1629,6 @@ const totalBars = progression.length || 4;
 
                 <foreignObject x={TRACK_MARGIN_X} y={TAB_Y} width={SVG_WIDTH - TRACK_MARGIN_X * 2} height={300}>
                   <div 
-                    ref={tabContainerRef}
                     style={{
                       width: '100%',
                       height: '100%',
@@ -1654,6 +1663,7 @@ const totalBars = progression.length || 4;
                       }
                     `}</style>
                     <TablatureDisplay 
+                      ref={tabScrollRef}
                       notes={soloData.notes} 
                       activeStep={isPlaying && isSoloOn ? findActiveNoteIndex(soloData, playbackProgress * soloData.totalBeats) : -1}
                       height={280} 

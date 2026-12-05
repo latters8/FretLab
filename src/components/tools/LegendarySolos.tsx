@@ -3,7 +3,7 @@ import type React from 'react';
 import * as Tone from 'tone';
 import { audioManager, type GuitarSoundMode } from '../../services/AudioManager';
 import { beatsPerBar, type LegendaryLibrary, type LegendarySolo } from '../../music/legendary/library.ts';
-import { unpackLibrary } from '../../music/legendary/library.ts';
+import { loadLegendaryLibrary } from '../../music/legendary/loadLibrary.ts';
 import { derivePositions, notePosition, pitchClass } from '../../music/legendary/positions.ts';
 import type { ArticulationKind, LegendaryNote } from '../../music/legendary/types.ts';
 import { Button } from '../ui/Button';
@@ -59,6 +59,8 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
   const isRu = locale === 'ru';
   const [library, setLibrary] = useState<LegendaryLibrary | null>(null);
   const [loadError, setLoadError] = useState('');
+  /** Повторная попытка загрузки библиотеки. */
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -86,10 +88,10 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
 
   useEffect(() => {
     let cancelled = false;
-    import('../../data/legendaryLibrary.json')
-      .then((module) => {
+    setLoadError('');
+    loadLegendaryLibrary()
+      .then((unpacked) => {
         if (cancelled) return;
-        const unpacked = unpackLibrary(module.default as never);
         setLibrary(unpacked);
         const first = unpacked.solos[0];
         if (first) setSelectedId(first.id);
@@ -100,7 +102,7 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
     return () => {
       cancelled = true;
     };
-  }, [isRu]);
+  }, [isRu, loadAttempt]);
 
   const solo = useMemo(
     () => library?.solos.find((item) => item.id === selectedId) ?? null,
@@ -339,7 +341,14 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
       </aside>
 
       <section className="legendary__detail">
-        {loadError ? <p className="legendary__empty">{loadError}</p> : null}
+        {loadError ? (
+          <div className="legendary__empty legendary__error">
+            <p>{loadError}</p>
+            <Button variant="secondary" size="sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+              {isRu ? 'Повторить' : 'Retry'}
+            </Button>
+          </div>
+        ) : null}
         {!library && !loadError ? <p className="legendary__empty">{isRu ? 'Загрузка…' : 'Loading…'}</p> : null}
 
         {solo ? (

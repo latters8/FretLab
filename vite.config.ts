@@ -1,8 +1,55 @@
-import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
+/**
+ * Библиотека соло весит почти мегабайт, поэтому в чанк сборки она не
+ * попадает: файл публикуется под постоянным именем и грузится во время
+ * работы приложения.
+ *
+ * Постоянное имя — главное: имя чанка меняется при каждом выпуске, и
+ * открытая вкладка после деплоя получает 404, а соло перестаёт грузиться.
+ */
+const LEGENDARY_LIBRARY_FILE = 'legendaryLibrary.json';
+
+function legendaryLibraryAsset(): Plugin {
+  let file = '';
+
+  return {
+    name: 'fretlab-legendary-library',
+
+    configResolved(config) {
+      file = resolve(config.root, 'src/data', LEGENDARY_LIBRARY_FILE);
+    },
+
+    // На dev-сервере файл отдаётся тем же путём, что и на проде.
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? '').split('?')[0];
+        if (!path.endsWith(`/${LEGENDARY_LIBRARY_FILE}`)) {
+          next();
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(readFileSync(file));
+      });
+    },
+
+    // В сборке файл кладётся в корень дистрибутива без хеша в имени.
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: LEGENDARY_LIBRARY_FILE,
+        source: readFileSync(file, 'utf8'),
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), legendaryLibraryAsset()],
   
   // ✅ Базовый путь для GitHub Pages
   base: '/FretLab/',
@@ -38,7 +85,7 @@ export default defineConfig({
           }
           
           // Для всех остальных библиотек (например, openai или react-helmet-async) 
-          // возвращаем undefined — Rollup разобьет их на оптимальные чанки сам.
+          // возвращаем undefined — Rollup разобьёт их на оптимальные чанки сам.
         },
       },
     },
