@@ -276,6 +276,11 @@
 /* --- табулатура ---------------------------------------------------------- */
 
 .legendary-tab {
+  /* Ширина ячейки, подписи струны и зазор — из них считается положение
+     указателя, поэтому все три заданы здесь. */
+  --tab-cell-width: 26px;
+  --tab-label-width: 18px;
+  --tab-gap: 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -283,14 +288,22 @@
   padding-bottom: 6px;
 }
 
+/* Строки живут в своём блоке: он шире экрана, а указатель — полоса поверх. */
+.legendary-tab__rows {
+  position: relative;
+  width: max-content;
+}
+
 .legendary-tab__row {
   display: flex;
   align-items: stretch;
-  gap: 8px;
+  gap: var(--tab-gap);
+  position: relative;
+  z-index: 1;
 }
 
 .legendary-tab__string {
-  width: 18px;
+  width: var(--tab-label-width);
   flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -306,8 +319,8 @@
 
 .legendary-tab__cell {
   position: relative;
-  width: 26px;
-  min-width: 26px;
+  width: var(--tab-cell-width);
+  min-width: var(--tab-cell-width);
   text-align: center;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -324,9 +337,21 @@
   border-left: 1px solid var(--color-accent-border);
 }
 
-.legendary-tab__cell--playhead {
+/* Указатель: сплошная полоса через все струны, а не отдельные ячейки. */
+.legendary-tab__playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(
+    var(--tab-label-width) + var(--tab-gap) + var(--playhead-column) * var(--tab-cell-width)
+  );
+  width: var(--tab-cell-width);
+  transform: translateX(-50%);
   background: var(--color-accent-strong);
-  color: var(--text-primary);
+  opacity: 0.32;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 0;
 }
 
 .legendary-tab__fret {
@@ -344,13 +369,13 @@
 
 .legendary-tab__scale {
   display: flex;
-  gap: 8px;
+  gap: var(--tab-gap);
   margin-top: 2px;
 }
 
 .legendary-tab__column-mark {
-  width: 26px;
-  min-width: 26px;
+  width: var(--tab-cell-width);
+  min-width: var(--tab-cell-width);
   height: 4px;
   border-radius: var(--radius-full);
   background: var(--border-color);

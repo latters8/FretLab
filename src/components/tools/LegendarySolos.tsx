@@ -154,9 +154,12 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
 
   useEffect(() => {
     if (!solo) return;
-    setFragmentId('all');
+    // Подпись фрагмента должна совпадать с тем, что показано: длинное соло
+    // открываем первыми четырьмя тактами, короткое — целиком.
+    const bars = Math.min(4, solo.totalBars);
+    setFragmentId(bars >= solo.totalBars ? 'all' : 'bars-0');
     setFromBar(0);
-    setToBar(Math.min(4, solo.totalBars));
+    setToBar(bars);
   }, [solo]);
 
   const applyFragment = (fragment: Fragment) => {
