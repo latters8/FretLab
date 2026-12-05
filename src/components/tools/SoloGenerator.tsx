@@ -6,7 +6,7 @@ import { useMusic } from '../../context/MusicContext';
 import { generateSynchronizedSolo, getSuggestedNotesForChord, getPhraseSuggestions, predictNextNote, applyFingeringToLickNotes, type LickNote, type SyncSoloData, type SuggestionNote, type PhraseSuggestion } from '../../services/AIEngine';
 import { generateTips, type Tip } from '../../utils/tipsGenerator';
 import TablatureDisplay, { TAB_START_X } from '../fretboard/TablatureDisplay';
-import { tabScrollTarget } from './tabFollow';
+import { tabBarBounds, tabBarScrollTarget, type TabBar } from './tabFollow';
 import AnimatedTipBlock from '../tips/AnimatedTipBlock';
 import StudioMixer from './StudioMixer';
 import PhraseSuggestionOverlay from './PhraseSuggestionOverlay';
@@ -175,6 +175,10 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   const [currentPlayBar, setCurrentPlayBar] = useState<number>(-1);
   /** Прокручиваемое окно табулатуры: за указателем едет оно само. */
   const tabScrollRef = useRef<HTMLDivElement | null>(null);
+  /** Границы тактов текущей партии — по ним окно и переезжает. */
+  const tabBarsRef = useRef<TabBar[]>([]);
+  /** Такт, на который окно уже съехало: переезжаем только на смене такта. */
+  const lastTabBarRef = useRef<number>(-1);
 
   // 🎸 Состояния баса
   const [isBassOn] = useState(true);
@@ -420,6 +424,14 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
       return next;
     });
   }, [isPlaying, soloData]);
+
+  // Новая партия — табулатура показывается с начала.
+  useEffect(() => {
+    const tab = tabScrollRef.current;
+    if (tab) tab.scrollLeft = 0;
+    tabBarsRef.current = [];
+    lastTabBarRef.current = -1;
+  }, [soloData]);
 
   useEffect(() => {
     const handleKeyDown = async (e: KeyboardEvent) => {
@@ -882,6 +894,10 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     // 🐛 FIX: loopEnd — тоже Tone.Time, ждёт секунды, а не число битов
     sequencePartRef.current.loopEnd = totalDurationSec;
 
+    // Окно табулатуры едет по тактам — границы считаем заранее.
+    tabBarsRef.current = tabBarBounds(data.notes, beatsPerBar, tabNoteSpacing(data), TAB_START_X);
+    lastTabBarRef.current = -1;
+
     Tone.Transport.start();
     startTimeRef.current = Tone.now();
 
@@ -898,16 +914,19 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
         return;
       }
 
-      // Табулатура не помещается в окно, поэтому окно едет за активной
-      // нотой. Прокрутка идёт по горизонтали: координата ноты в табе и её
-      // смещение внутри прокручиваемой области совпадают.
+      // Табулатура не помещается в окно, поэтому окно едет по тактам: при
+      // смене такта оно показывает его целиком. Подсветка отмечает текущую
+      // ноту, а такт виден заранее — его можно прочитать до звучания.
       const tab = tabScrollRef.current;
       if (tab && isSoloOn) {
-        const activeIndex = findActiveNoteIndex(data, progress * data.totalBeats);
-        if (activeIndex >= 0) {
-          const noteX = TAB_START_X + activeIndex * tabNoteSpacing(data);
-          const maxScroll = tab.scrollWidth - tab.clientWidth;
-          tab.scrollLeft = tabScrollTarget(noteX, tab.clientWidth, maxScroll);
+        const barIndex = Math.floor((progress * data.totalBeats) / beatsPerBar);
+        if (barIndex !== lastTabBarRef.current) {
+          lastTabBarRef.current = barIndex;
+          const bar = tabBarsRef.current.find((item) => item.index === barIndex);
+          if (bar) {
+            const maxScroll = tab.scrollWidth - tab.clientWidth;
+            tab.scrollLeft = tabBarScrollTarget(bar, tab.clientWidth, maxScroll);
+          }
         }
       }
 

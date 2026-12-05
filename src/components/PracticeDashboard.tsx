@@ -704,16 +704,13 @@ const PracticeDashboard: React.FC = () => {
             📋 All Exercises
           </h2>
           <div style={{ display: 'flex', gap: '8px' }}>
-            {['beginner', 'intermediate', 'advanced', 'pro'].map((level: string) => (
+            {PRACTICE_PLANS.map((plan: PracticePlan) => (
               <button
-                key={level}
-                onClick={() => {
-                  const plan = PRACTICE_PLANS.find((p: PracticePlan) => p.level === level);
-                  if (plan) setCurrentPlan(plan);
-                }}
+                key={plan.level}
+                onClick={() => setCurrentPlan(plan)}
                 style={{
-                  background: currentPlan.level === level ? 'var(--accent)' : 'var(--bg-secondary)',
-                  color: currentPlan.level === level ? 'var(--text-on-accent)' : 'var(--text-muted)',
+                  background: currentPlan.level === plan.level ? 'var(--accent)' : 'var(--bg-secondary)',
+                  color: currentPlan.level === plan.level ? 'var(--text-on-accent)' : 'var(--text-muted)',
                   border: 'none',
                   padding: '4px 14px',
                   borderRadius: '12px',
@@ -723,7 +720,7 @@ const PracticeDashboard: React.FC = () => {
                   transition: '0.2s'
                 }}
               >
-                {level}
+                {plan.level}
               </button>
             ))}
           </div>
