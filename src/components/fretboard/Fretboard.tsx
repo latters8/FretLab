@@ -438,6 +438,7 @@ padding: isMobile ? '12px' : '16px',
                         {isVisible && (
                           <button
                             type="button"
+                            className="fretboard__note"
                             onClick={() => handleNoteClick(note)}
                             aria-label={`${note}${isRoot ? ` ${t.fretboard.tonic}` : ''}${targetRole ? `, ${locale === 'ru' ? 'роль' : 'role'}: ${targetRole}` : ''}`}
                             title={`${note}${targetRole ? ` · ${targetRole}` : ''}`}

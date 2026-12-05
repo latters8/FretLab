@@ -988,9 +988,45 @@ button, input, select, textarea {
 }
 
 /* ============================================================
-   GLOBAL ACCESSIBILITY — focus ring + reduced motion
+   ОБЪЁМНАЯ ЗАЛИВКА КНОПОК — как у нот на грифе
    ============================================================ */
 
+/* Тот же приём, что у ладовых шариков на грифе: свет сверху-слева и
+   лёгкое затемнение снизу-справа. Плоская заливка выглядит наклейкой,
+   градиент — объёмной деталью.
+
+   Слой сделан отдельным элементом и лежит ПОД содержимым кнопки
+   (z-index: -1 внутри изолированного контекста), поэтому:
+     - подпись остаётся резкой, а не выцветает от блика;
+     - блик добавляется к любому фону кнопки — и к общей кнопке из
+       ui/Button, и к отдельным <button> в разделах.
+
+   Блик намеренно небольшой и привязан к углу: на широкой кнопке большой
+   радиус выглядел бы пятном, а не объёмом.
+
+   Ноты грифа исключены: у них своя, более выраженная заливка. */
+button,
+summary {
+  position: relative;
+  isolation: isolate;
+}
+
+button:not(.fretboard__note)::before,
+summary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.07) 26%, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(335deg, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0) 44%);
+}
+
+/* ============================================================
+   GLOBAL ACCESSIBILITY — focus ring + reduced motion
+   ============================================================ */
 /* Visible focus ring for any keyboard focusable element that
    doesn't already define its own :focus-visible. */
 :where(button, [role="button"], a, input, select, textarea):focus-visible {

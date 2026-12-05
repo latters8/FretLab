@@ -39,12 +39,28 @@ const ARTIST_NAMES: Record<string, string> = {
   Knopfler: 'Mark Knopfler',
 };
 
-const EG_SOLO_TITLES: Record<string, string> = {
-  '9_Bohemian': 'Bohemian Rhapsody',
-  '10_Sweet_Home': 'Sweet Home Alabama',
-  '50_1_Seven_Nation_Army': 'Seven Nation Army',
-  '50_3_Parisienne_Walkways': 'Parisienne Walkways',
-  '50_14_Smells_Like_Teen_Spirit': 'Smells Like Teen Spirit',
+/**
+ * Названия песен, опубликованные авторами EG-Solo.
+ *
+ * В самой выгрузке названий нет: файлы названы по номеру клипа внутри
+ * коллекции (`20_9`, `50_1`, `gym_5`), в TSV нет колонки с названием, а в
+ * MIDI лежит только служебное «MIDI Region / Classic Electric Piano».
+ * Названия опубликованы лишь для пяти демо-клипов на странице датасета —
+ * они записаны в именах файлов демо. Ключи здесь — именно идентификаторы
+ * выгрузки.
+ *
+ * Соответствие проверено сравнением хромы (набора высот по времени) с
+ * демо-рендерами авторов: `20_9` — 53 % совпадения против 20 % у
+ * следующего кандидата, `50_14` — 46 % против 21 %, `50_1` — 39 % против
+ * 31 %, `50_3` — 23 % против 19 %. Номер клипа в коллекции «20» при этом
+ * совпадает с номером в демо (`9_Bohemian` → `20_9`).
+ */
+const EG_SOLO_TITLES: Record<string, { title: string; band: string }> = {
+  '20_9': { title: 'Bohemian Rhapsody', band: 'Queen' },
+  '20_10': { title: 'Sweet Home Alabama', band: 'Lynyrd Skynyrd' },
+  '50_1': { title: 'Seven Nation Army', band: 'The White Stripes' },
+  '50_3': { title: 'Parisienne Walkways', band: 'The Clash' },
+  '50_14': { title: 'Smells Like Teen Spirit', band: 'Nirvana' },
 };
 
 /**
@@ -192,7 +208,7 @@ function importSourceA(): { solos: LegendarySolo[]; skipped: string[] } {
 function importSourceC(): { solos: LegendarySolo[]; skipped: string[]; stats: Record<string, number> } {
   const solos: LegendarySolo[] = [];
   const skipped: string[] = [];
-  const stats = { clips: 0, techniqueEvents: 0, unattributed: 0 };
+  const stats = { clips: 0, techniqueEvents: 0, unattributed: 0, publishedTitles: 0 };
 
   const noteDir = join(sourceC, 'note_midi');
   const techDir = join(sourceC, 'tech_midi');
@@ -212,7 +228,7 @@ function importSourceC(): { solos: LegendarySolo[]; skipped: string[]; stats: Re
 
     const result = importEgSolo({
       id: `eg-${id.toLowerCase()}`,
-      title: EG_SOLO_TITLES[id] ?? egSoloTitle(id),
+      title: EG_SOLO_TITLES[id]?.title ?? egSoloTitle(id),
       noteMidi: new Uint8Array(readFileSync(file)),
       techniqueMidi: new Uint8Array(readFileSync(techniqueFile)),
       phraseTable: readIf(join(phraseDir, `${id}.tsv`)),
@@ -230,6 +246,14 @@ function importSourceC(): { solos: LegendarySolo[]; skipped: string[]; stats: Re
       pitch: note.pitch + GUITAR_OCTAVE,
       techniques: [...note.techniques],
     }));
+    // Название песни и группа — только там, где авторы их опубликовали.
+    // Исполнитель в датасете не назван: это демонстрационные нарезки.
+    const published = EG_SOLO_TITLES[id];
+    if (published) {
+      solo.band = published.band;
+      solo.attribution = `EG-Solo dataset — the song title and band are published by the dataset authors`;
+      stats.publishedTitles += 1;
+    }
     solos.push(solo);
   }
 
@@ -288,6 +312,7 @@ async function main(): Promise<void> {
   console.log('with articulation:', articulated, 'with string/fret:', fingered);
   console.log('techniques:', library.meta.techniques.join(', '));
   console.log('EG-Solo technique events:', c.stats.techniqueEvents, 'unattributed:', c.stats.unattributed);
+  console.log('EG-Solo titles published by the authors:', c.stats.publishedTitles);
   console.log('skipped A:', a.skipped.length, 'C:', c.skipped.length);
   for (const item of [...a.skipped, ...c.skipped].slice(0, 20)) console.log('  skipped:', item);
   console.log('written:', outputFile, (statSync(outputFile).size / 1024 / 1024).toFixed(2), 'MB');
