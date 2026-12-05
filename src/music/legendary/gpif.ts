@@ -99,6 +99,95 @@ function readProperty(properties: XmlElement | undefined, name: string): XmlElem
   return childrenNamed(properties, 'Property').find((p) => p.attributes.name === name);
 }
 
+/**
+ * Номер струны GPIF → номер струны приложения (1 = высокая E).
+ *
+ * Guitar Pro пишет струны **снизу вверх**, а номерация в GPIF — от нижней
+ * линейки табулатуры: в пятилинейных табах 1 = A2, 2 = D3, 3 = G3, 4 = B3,
+ * 5 = E4, а 0 — это низкая E (если таб её использует).
+ *
+ * Проверяется по самим данным: у всех 98 файлов высота ноты минус лад даёт
+ * именно такую открытую струну, то есть струна 2 в файле — это D3, а не B3.
+ */
+function gpiStringToAppString(gpiString: number): number {
+  if (gpiString <= 0) return 6;
+  const appString = 6 - gpiString;
+  return appString >= 1 && appString <= 6 ? appString : gpiString;
+}
+
+/** Открытые струны стандартной гитары, 1 = высокая E. */
+const STANDARD_TUNING = [64, 59, 55, 50, 45, 40];
+
+/**
+ * Правдоподобный предел смещения строя.
+ *
+ * Альтернативные настройки в корпусе — это полутон или тон вниз. Смещение
+ * в несколько полутонов уже не настройка, а ошибка в данных, поэтому такие
+ * файлы остаются как есть.
+ */
+const MAX_TUNING_OFFSET = 6;
+
+/**
+ * Настройка, в которой написан таб.
+ *
+ * Часть табов в корпусе настроена ниже стандарта (на полутон и на тон), и их
+ * лады относятся к своей настройке, а высота ноты в файле — это то, что
+ * реально звучит. Чтобы табулатура была играбельна на стандартной гитаре,
+ * лад пересчитывается под стандартную строй **при той же высоте звука**.
+ *
+ * Смещение считается по каждой струне отдельно: в табах drop D шестая струна
+ * настроена ниже, а остальные — как обычно. Если по струне данных мало,
+ * берётся общее смещение файла.
+ */
+function tuningOffsets(notes: GpifNote[]): Map<number, number> {
+  const perString = new Map<number, Map<number, number>>();
+  const overall = new Map<number, number>();
+
+  for (const note of notes) {
+    if (note.string === undefined || note.fret === undefined) continue;
+    const open = STANDARD_TUNING[note.string - 1];
+    if (open === undefined) continue;
+    const offset = note.pitch - (open + note.fret);
+    const counts = perString.get(note.string) ?? new Map<number, number>();
+    counts.set(offset, (counts.get(offset) ?? 0) + 1);
+    perString.set(note.string, counts);
+    overall.set(offset, (overall.get(offset) ?? 0) + 1);
+  }
+
+  const [globalOffset] = modalEntry(overall);
+  const fallback = clampOffset(globalOffset);
+  const result = new Map<number, number>();
+
+  for (const [string, counts] of perString) {
+    const total = [...counts.values()].reduce((sum, value) => sum + value, 0);
+    const [offset, count] = modalEntry(counts);
+    // Своё смещение принимается, только если струна однозначна: минимум две
+    // ноты и не меньше шестидесяти процентов нот струны.
+    const own = count >= 2 && count >= total * 0.6;
+    result.set(string, own ? clampOffset(offset) : fallback);
+  }
+
+  return result;
+}
+
+/** Самое частое значение и число его повторов. */
+function modalEntry(counts: Map<number, number>): [number, number] {
+  let bestOffset = 0;
+  let bestCount = 0;
+  for (const [offset, count] of counts) {
+    if (count > bestCount) {
+      bestOffset = offset;
+      bestCount = count;
+    }
+  }
+  return [bestOffset, bestCount];
+}
+
+/** Отброшенное смещение — это не настройка, а ошибка в данных. */
+function clampOffset(offset: number): number {
+  return Math.abs(offset) <= MAX_TUNING_OFFSET ? offset : 0;
+}
+
 function propertyNumber(properties: XmlElement | undefined, name: string): number | undefined {
   const property = readProperty(properties, name);
   if (!property) return undefined;
@@ -279,7 +368,7 @@ export function parseGpif(source: string): GpifSolo | null {
             tieOrigin: data.tieOrigin,
             tieDestination: data.tieDestination,
           };
-          if (data.string !== undefined) note.string = data.string;
+          if (data.string !== undefined) note.string = gpiStringToAppString(data.string);
           if (data.fret !== undefined) note.fret = data.fret;
           notes.push(note);
         }
@@ -289,6 +378,24 @@ export function parseGpif(source: string): GpifSolo | null {
     }
 
     barStart += barLength;
+  }
+
+  // Лады приводятся к стандартной строю: высота звука не меняется, меняется
+  // только номер лада, чтобы табулатуру можно было сыграть на обычной гитаре.
+  const offsets = tuningOffsets(notes);
+  for (const note of notes) {
+    if (note.fret === undefined) continue;
+    const offset = note.string === undefined ? 0 : offsets.get(note.string) ?? 0;
+    if (offset === 0) continue;
+    const shifted = note.fret + offset;
+    if (shifted < 0) {
+      // Такого лада на стандартной строе не существует: например, открытая
+      // струна в строе на тон ниже. Позицию такой ноты выведет приложение.
+      delete note.string;
+      delete note.fret;
+      continue;
+    }
+    note.fret = shifted;
   }
 
   // A tie means the second note of the pair is not struck again.

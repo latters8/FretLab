@@ -6,6 +6,18 @@
  * and bar lines), string/fret positions and ties — the only articulation-like
  * marker the Guitar Solo Classification files contain. Nothing is invented:
  * when the file has no technique information, the notes stay technique-free.
+ *
+ * Two things about the source are worth knowing:
+ *
+ *  - **Parts stay apart.** A score can carry several parts (`guitar 1`,
+ *    `solo1`, `Bass`, `Drums`…). Each part is parsed separately, and the solo
+ *    is chosen by name, so the library never mixes a bass line or a drum part
+ *    into a guitar solo.
+ *  - **The pitch is written an octave high.** Guitar notation sounds an octave
+ *    lower than it is written; in these files every note is exactly one octave
+ *    above the position given by its string and fret. The importer returns the
+ *    written pitch — the sounding transposition is applied when the library is
+ *    built.
  */
 
 import {
@@ -42,10 +54,25 @@ export interface MusicXmlSolo {
   key?: { fifths: number; mode: 'major' | 'minor' };
   /** Tuning of each staff, from low to high string. */
   tunings: string[][];
+  /** Notes of the solo part (see `parts`). */
   notes: MusicXmlNote[];
+  /** Every part of the score, parsed separately. */
+  parts: MusicXmlPart[];
   /** Measure numbers where a repeat or a section change happens. */
   sectionMarkers: number[];
   totalBeats: number;
+  measureCount: number;
+}
+
+/** One part (staff) of a MusicXML score. */
+export interface MusicXmlPart {
+  /** Part name from the score: `solo1`, `Track 1`, `Bass`… */
+  name: string;
+  /** Notes of the part. */
+  notes: MusicXmlNote[];
+  /** Length of the part in beats. */
+  totalBeats: number;
+  /** Number of measures in the part. */
   measureCount: number;
 }
 
@@ -113,17 +140,18 @@ export function parseMusicXml(source: string): MusicXmlSolo | null {
   const timeSignature: [number, number] = [4, 4];
   let key: { fifths: number; mode: 'major' | 'minor' } | undefined;
   const tunings: string[][] = [];
-  const notes: MusicXmlNote[] = [];
   const sectionMarkers: number[] = [];
   let totalBeats = 0;
   let measureCount = 0;
 
   const parts = childrenNamed(root, 'part');
+  const parsedParts: MusicXmlPart[] = [];
   for (const [partIndex, part] of parts.entries()) {
     let divisions = 1;
     let position = 0; // in beats, relative to the part start
     let lastNoteStart = 0;
     let partMeasureCount = 0;
+    const partNotes: MusicXmlNote[] = [];
 
     for (const measure of childrenNamed(part, 'measure')) {
       const measureNumber = Number(measure.attributes.number ?? partMeasureCount + 1);
@@ -194,7 +222,7 @@ export function parseMusicXml(source: string): MusicXmlSolo | null {
               };
               if (stringNumber !== undefined) note.string = stringNumber;
               if (fret !== undefined) note.fret = fret;
-              notes.push(note);
+              partNotes.push(note);
               if (timeModification) {
                 // Tuplets keep their real sounding length in the source; nothing to
                 // correct here, the flag only marks that the note is not metric.
@@ -212,9 +240,19 @@ export function parseMusicXml(source: string): MusicXmlSolo | null {
     }
     totalBeats = Math.max(totalBeats, position);
     measureCount = Math.max(measureCount, partMeasureCount);
+    partNotes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+    parsedParts.push({
+      name: partNames[partIndex] ?? `Part ${partIndex + 1}`,
+      notes: partNotes,
+      totalBeats: position,
+      measureCount: partMeasureCount,
+    });
   }
 
-  notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+  // Основная партия — соло. В файлах, где есть несколько партий, соло
+  // названы прямо (`solo1`, `solo2`); в одночастных файлах берётся единственная.
+  const mainPart = parsedParts.find(part => /solo/i.test(part.name)) ?? parsedParts[0];
+  const notes = mainPart?.notes ?? [];
 
   return {
     title: childText(root, 'movement-title') ?? movement?.text.trim() ?? childText(work ?? root, 'work-title'),
@@ -225,6 +263,7 @@ export function parseMusicXml(source: string): MusicXmlSolo | null {
     key,
     tunings: tunings.filter(Boolean),
     notes,
+    parts: parsedParts,
     sectionMarkers: Array.from(new Set(sectionMarkers)).sort((a, b) => a - b),
     totalBeats,
     measureCount,

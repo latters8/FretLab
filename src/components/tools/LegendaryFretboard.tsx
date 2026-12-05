@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type React from 'react';
-import { MAX_FRET, notePosition, STRING_NAMES } from '../../music/legendary/positions.ts';
+import { derivePositions, MAX_FRET, STRING_NAMES } from '../../music/legendary/positions.ts';
 import type { LegendaryNote } from '../../music/legendary/types.ts';
 import './LegendarySolos.css';
 
@@ -28,9 +28,10 @@ const LegendaryFretboard: React.FC<LegendaryFretboardProps> = ({
 
   const grid = useMemo(() => {
     const map = new Map<string, { fret: number; pitch: number; count: number }>();
-    for (const note of notes) {
-      const position = notePosition(note);
-      if (!position) continue;
+    const positions = derivePositions(notes);
+    notes.forEach((note, index) => {
+      const position = positions[index];
+      if (!position) return;
       const key = `${position.string}:${position.fret}`;
       const existing = map.get(key);
       if (existing) {
@@ -38,7 +39,7 @@ const LegendaryFretboard: React.FC<LegendaryFretboardProps> = ({
       } else {
         map.set(key, { fret: position.fret, pitch: note.pitch, count: 1 });
       }
-    }
+    });
     return map;
   }, [notes]);
 

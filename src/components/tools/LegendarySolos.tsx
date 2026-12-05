@@ -4,7 +4,7 @@ import * as Tone from 'tone';
 import { audioManager, type GuitarSoundMode } from '../../services/AudioManager';
 import { beatsPerBar, type LegendaryLibrary, type LegendarySolo } from '../../music/legendary/library.ts';
 import { unpackLibrary } from '../../music/legendary/library.ts';
-import { notePosition, pitchClass } from '../../music/legendary/positions.ts';
+import { derivePositions, notePosition, pitchClass } from '../../music/legendary/positions.ts';
 import type { ArticulationKind, LegendaryNote } from '../../music/legendary/types.ts';
 import { Button } from '../ui/Button';
 import LegendaryFretboard from './LegendaryFretboard.tsx';
@@ -25,6 +25,14 @@ const SOURCE_LABELS: Record<LegendarySolo['source'], string> = {
   'eg-solo': 'EG-Solo',
   'session-solos': 'Session Solos',
 };
+
+/**
+ * Динамика раздела «Легендарные соло».
+ *
+ * Здесь слушают чужую игру, а не играют сами: соло должно звучать тише, чем
+ * сгенерированная фраза, иначе оно давит на ухо и заглушает разбор.
+ */
+const LEGENDARY_VELOCITY = 0.5;
 
 const TECHNIQUE_LABELS: Record<ArticulationKind, { ru: string; en: string }> = {
   bend: { ru: 'Бенд', en: 'Bend' },
@@ -64,7 +72,9 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
   const [practiceMode, setPracticeMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadBeat, setPlayheadBeat] = useState<number | undefined>(undefined);
-  const [soundMode, setSoundMode] = useState<GuitarSoundMode>('synth');
+  const [soundMode, setSoundMode] = useState<GuitarSoundMode>(() =>
+    localStorage.getItem('fretlab_guitar_sound_mode') === 'synth' ? 'synth' : 'samples',
+  );
 
   const partRef = useRef<Tone.Part | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -72,6 +82,10 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
   const fragmentRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
 
   // --- загрузка библиотеки -------------------------------------------------
+  useEffect(() => {
+    localStorage.setItem('fretlab_guitar_sound_mode', soundMode);
+  }, [soundMode]);
+
   useEffect(() => {
     let cancelled = false;
     import('../../data/legendaryLibrary.json')
@@ -202,7 +216,7 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
       time: (note.start - start) * beatToSec,
       freq: 440 * Math.pow(2, (note.pitch - 69) / 12),
       duration: Math.max(0.05, note.duration * beatToSec),
-      velocity: 0.8,
+      velocity: LEGENDARY_VELOCITY,
       pitch: note.pitch,
     }));
 
@@ -255,11 +269,13 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
 
   const currentNoteLabel = useMemo(() => {
     if (playheadBeat === undefined) return '';
-    const note = fragmentNotes.find(
+    const positions = derivePositions(fragmentNotes);
+    const index = fragmentNotes.findIndex(
       (item) => playheadBeat >= item.start && playheadBeat < item.start + item.duration,
     );
-    if (!note) return '';
-    const position = notePosition(note);
+    if (index < 0) return '';
+    const note = fragmentNotes[index];
+    const position = positions[index];
     const suffix = position ? ` · ${position.string} стр. ${position.fret} лад` : '';
     return `${NOTE_NAMES[pitchClass(note.pitch)]}${Math.floor(note.pitch / 12) - 1}${suffix}`;
   }, [playheadBeat, fragmentNotes]);
@@ -452,14 +468,22 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
                 <span>{isRu ? 'Без минусовки' : 'No backing'}</span>
               </label>
 
-              <label className="legendary__toggle">
-                <input
-                  type="checkbox"
-                  checked={soundMode === 'synth'}
-                  onChange={(event) => setSoundMode(event.target.checked ? 'synth' : 'samples')}
-                />
-                <span>{isRu ? 'Синтезатор' : 'Synth'}</span>
-              </label>
+              <div className="legendary__control">
+                <label htmlFor="legendary-sound">{isRu ? 'Звук' : 'Sound'}</label>
+                <select
+                  id="legendary-sound"
+                  className="fl-select"
+                  value={soundMode}
+                  onChange={(event) => setSoundMode(event.target.value as GuitarSoundMode)}
+                >
+                  <option value="samples">
+                    {isRu ? 'Живые гитарные сэмплы' : 'Live guitar samples'}
+                  </option>
+                  <option value="synth">
+                    {isRu ? 'Синтезатор — Electro Lead' : 'Electro Lead synth'}
+                  </option>
+                </select>
+              </div>
 
               <Button variant="primary" size="md" onClick={togglePlay}>
                 {isPlaying ? (isRu ? '⏸ Стоп' : '⏸ Stop') : isRu ? '▶ Слушать' : '▶ Play'}

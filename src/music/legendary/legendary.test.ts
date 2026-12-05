@@ -265,6 +265,40 @@ const GPIF = `<?xml version="1.0" encoding="utf-8"?>
 </Notes>
 </GPIF>`;
 
+/** Собрать минимальный GPIF с заданными нотами (строки — в нумерации Guitar Pro). */
+function buildGpif(notes: { midi: number; string: number; fret: number }[]): string {
+  const beats = notes
+    .map((_, index) => `<Beat id="${index}"><Rhythm ref="${index}"/><Notes>${index}</Notes></Beat>`)
+    .join('');
+  const rhythms = notes
+    .map((_, index) => `<Rhythm id="${index}"><NoteValue>Eighth</NoteValue></Rhythm>`)
+    .join('');
+  const noteXml = notes
+    .map(
+      (note, index) =>
+        `<Note id="${index}"><Properties>` +
+        `<Property name="Midi"><Number>${note.midi}</Number></Property>` +
+        `<Property name="Fret"><Fret>${note.fret}</Fret></Property>` +
+        `<Property name="String"><String>${note.string}</String></Property>` +
+        `</Properties></Note>`,
+    )
+    .join('');
+  return `<?xml version="1.0" encoding="utf-8"?>
+<GPIF>
+<Score><Title><![CDATA[Tab]]></Title></Score>
+<MasterTrack>
+  <Tracks>0</Tracks>
+  <Automations><Automation><Type>Tempo</Type><Bar>0</Bar><Position>0</Position><Value>120 2</Value></Automation></Automations>
+</MasterTrack>
+<MasterBars><MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar></MasterBars>
+<Bars><Bar id="0"><Clef>G2</Clef><Voices>0 -1 -1 -1</Voices></Bar></Bars>
+<Voices><Voice id="0"><Beats>${notes.map((_, index) => index).join(' ')}</Beats></Voice></Voices>
+<Beats>${beats}</Beats>
+<Rhythms>${rhythms}</Rhythms>
+<Notes>${noteXml}</Notes>
+</GPIF>`;
+}
+
 describe('parseGpif', () => {
   const parsed = parseGpif(GPIF);
 
@@ -281,7 +315,8 @@ describe('parseGpif', () => {
     const notes = parsed?.notes ?? [];
     expect(notes).toHaveLength(3);
     expect(notes[0].pitch).toBe(69);
-    expect(notes[0].string).toBe(1);
+    // Guitar Pro нумерует струны снизу (1 = A2), приложение — сверху (1 = E4).
+    expect(notes[0].string).toBe(5);
     expect(notes[0].fret).toBe(0);
   });
 
@@ -305,6 +340,37 @@ describe('parseGpif', () => {
 
   it('returns null when the score has no title', () => {
     expect(parseGpif('<GPIF></GPIF>')).toBeNull();
+  });
+
+  it('translates the Guitar Pro string numbering to the app numbering', () => {
+    // В нумерации Guitar Pro: 0 = низкая E, 1 = A2, 2 = D3, 3 = G3, 4 = B3, 5 = E4.
+    const tab = buildGpif([
+      { midi: 40, string: 0, fret: 0 },
+      { midi: 45, string: 1, fret: 0 },
+      { midi: 50, string: 2, fret: 0 },
+      { midi: 55, string: 3, fret: 0 },
+      { midi: 59, string: 4, fret: 0 },
+      { midi: 64, string: 5, fret: 0 },
+    ]);
+    const notes = parseGpif(tab)?.notes ?? [];
+    expect(notes.map((note) => note.string)).toEqual([6, 5, 4, 3, 2, 1]);
+  });
+
+  it('keeps the sounding pitch when the tab is written in a lower tuning', () => {
+    // Таб на тон ниже: вместо A2 открытая G2, нота на третьем ладу звучит как G#2.
+    const tab = buildGpif([{ midi: 46, string: 1, fret: 3 }]);
+    const notes = parseGpif(tab)?.notes ?? [];
+    expect(notes[0].pitch).toBe(46);
+    expect(notes[0].string).toBe(5);
+    expect(notes[0].fret).toBe(1);
+  });
+
+  it('ignores an impossible tuning offset', () => {
+    // Данные, где лад и высота не сходятся ни с одной настройкой, не трогаются.
+    const tab = buildGpif([{ midi: 69, string: 1, fret: 0 }]);
+    const notes = parseGpif(tab)?.notes ?? [];
+    expect(notes[0].fret).toBe(0);
+    expect(notes[0].pitch).toBe(69);
   });
 });
 

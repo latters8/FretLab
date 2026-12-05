@@ -81,8 +81,13 @@ export function unpackSolo(packed: PackedSolo): LegendarySolo {
       gate: duration,
       techniques: unpackTechniques(mask),
     };
-    if (string > 0) note.string = string;
-    if (fret > 0) note.fret = fret;
+    if (string > 0) {
+      note.string = string;
+      // Ноль на поле лада — открытая струна, а не «лада нет».
+      note.fret = fret;
+    } else if (fret > 0) {
+      note.fret = fret;
+    }
     return note;
   });
 

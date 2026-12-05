@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type React from 'react';
-import { notePosition, STRING_NAMES } from '../../music/legendary/positions.ts';
+import { derivePositions, STRING_NAMES } from '../../music/legendary/positions.ts';
 import type { LegendaryNote } from '../../music/legendary/types.ts';
 import './LegendarySolos.css';
 
@@ -20,6 +20,12 @@ interface LegendaryTabProps {
 }
 
 const STEP_BEATS = 0.25; // sixteenth notes
+
+/** One cell of the tab: the note and the fret it is played on. */
+interface TabCell {
+  note: LegendaryNote;
+  fret: number;
+}
 
 const TECHNIQUE_MARK: Record<string, string> = {
   bend: 'b',
@@ -54,21 +60,20 @@ const LegendaryTab: React.FC<LegendaryTabProps> = ({
   const { columns, cells, barLines } = useMemo(() => {
     const span = Math.max(0.25, endBeat - startBeat);
     const count = Math.min(96, Math.max(1, Math.ceil(span / STEP_BEATS)));
-    const grid: (LegendaryNote | undefined)[][] = Array.from({ length: 6 }, () => new Array(count).fill(undefined));
-    const used = new Set<number>();
+    const grid: TabCell[][] = Array.from({ length: 6 }, () => new Array(count).fill(undefined));
+    const positions = derivePositions(notes);
 
-    for (const note of notes) {
-      const position = notePosition(note);
-      if (!position) continue;
+    notes.forEach((note, index) => {
+      const position = positions[index];
+      if (!position) return;
       const column = Math.round((note.start - startBeat) / STEP_BEATS);
-      if (column < 0 || column >= count) continue;
+      if (column < 0 || column >= count) return;
       // A chord uses several strings of the same column, so the grid keeps
       // one note per string.
       const row = position.string - 1;
-      if (grid[row][column]) continue;
-      grid[row][column] = note;
-      used.add(column);
-    }
+      if (grid[row][column]) return;
+      grid[row][column] = { note, fret: position.fret };
+    });
 
     const barMarks: number[] = [];
     const barLength = STEP_BEATS * 4;
@@ -91,9 +96,10 @@ const LegendaryTab: React.FC<LegendaryTabProps> = ({
             {STRING_NAMES[rowIndex]}
           </span>
           <div className="legendary-tab__cells">
-            {row.map((note, columnIndex) => {
+            {row.map((cell, columnIndex) => {
               const isPlayhead = columnIndex === playheadColumn;
               const isBar = barLines.includes(columnIndex);
+              const note = cell?.note;
               const marks = note
                 ? note.techniques
                     .map((technique) => TECHNIQUE_MARK[technique])
@@ -110,7 +116,7 @@ const LegendaryTab: React.FC<LegendaryTabProps> = ({
                     isBar ? 'legendary-tab__cell--bar' : '',
                   ].filter(Boolean).join(' ')}
                 >
-                  <span className="legendary-tab__fret">{note ? note.fret ?? '' : ''}</span>
+                  <span className="legendary-tab__fret">{cell ? cell.fret : ''}</span>
                   {showTechniques && marks ? <span className="legendary-tab__mark">{marks}</span> : null}
                 </span>
               );

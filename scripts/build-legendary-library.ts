@@ -48,6 +48,22 @@ const EG_SOLO_TITLES: Record<string, string> = {
   '50_14_Smells_Like_Teen_Spirit': 'Smells Like Teen Spirit',
 };
 
+/**
+ * Транспозиция октавы для источников A и C.
+ *
+ * В этих наборах высоты записаны «как в нотах» — на октаву выше, чем звучит
+ * гитара (гитара в нотах звучит на октаву ниже записанного). Проверяется это
+ * двумя независимыми способами:
+ *
+ *  - в MusicXML каждая нота ровно на 12 полутонов выше позиции, заданной её
+ *    струной и ладом (23 932 ноты из 25 824);
+ *  - в EG-Solo статья даёт диапазон высот E2–D6 (MIDI 40–86), а в файлах
+ *    ровно E3–D7 (MIDI 52–98) — те же ноты на октаву выше.
+ *
+ * Звучащая высота = записанная − 12.
+ */
+const GUITAR_OCTAVE = -12;
+
 function listFiles(folder: string, extension: string): string[] {
   if (!existsSync(folder)) return [];
   const out: string[] = [];
@@ -97,55 +113,74 @@ function importSourceA(): { solos: LegendarySolo[]; skipped: string[] } {
       skipped.push(`${file} (${(error as Error).message})`);
       continue;
     }
-    if (!parsed || parsed.notes.length === 0) {
-      skipped.push(`${file} (no notes)`);
+    if (!parsed || parsed.parts.length === 0) {
+      skipped.push(`${file} (no parts)`);
       continue;
     }
 
     const artistFolder = basename(dirname(file));
-    const notes = parsed.notes.map((note) => {
-      const techniques: ArticulationKind[] = [];
-      if (note.tieStop) techniques.push('legato');
-      const result = {
-        pitch: note.pitch,
-        start: note.start,
-        duration: note.duration,
-        gate: note.duration,
-        techniques,
-      } as LegendarySolo['notes'][number];
-      if (note.string !== undefined) result.string = note.string;
-      if (note.fret !== undefined) result.fret = note.fret;
-      return result;
-    });
+    // Соло — партии, названные словом «solo». В остальных файлах партия одна,
+    // и она уже является соло: гитара, бас и барабаны в одну кучу не смешиваются.
+    const soloParts = parsed.parts.filter(part => /solo/i.test(part.name));
+    const parts = soloParts.length > 0
+      ? soloParts
+      : parsed.parts.length === 1
+        ? parsed.parts
+        : [];
+    if (parts.length === 0) {
+      skipped.push(`${file} (no solo part: ${parsed.partNames.join(', ')})`);
+      continue;
+    }
 
-    const barLength = parsed.timeSignature[0] * (4 / parsed.timeSignature[1]);
-    const phrases = parsed.sectionMarkers
-      .map((measure) => ({
-        index: 0,
-        start: (measure - 1) * barLength,
-        end: (measure - 1) * barLength + barLength,
-      }))
-      .filter((phrase) => phrase.start >= 0);
+    for (const part of parts) {
+      if (part.notes.length === 0) continue;
+      const notes = part.notes.map((note) => {
+        const techniques: ArticulationKind[] = [];
+        if (note.tieStop) techniques.push('legato');
+        const result = {
+          // Высота в файле записана на октаву выше звучащей (гитара звучит на
+          // октаву ниже, чем записано) — это видно по ладам: высота = лад + 12.
+          pitch: note.pitch + GUITAR_OCTAVE,
+          start: note.start,
+          duration: note.duration,
+          gate: note.duration,
+          techniques,
+        } as LegendarySolo['notes'][number];
+        if (note.string !== undefined) result.string = note.string;
+        if (note.fret !== undefined) result.fret = note.fret;
+        return result;
+      });
 
-    const solo: LegendarySolo = {
-      id: `gsc-${artistFolder.toLowerCase()}-${prettifyTitle(name).toLowerCase().replace(/\s+/g, '-')}`,
-      title: prettifyTitle(name),
-      artist: ARTIST_NAMES[artistFolder] ?? artistFolder,
-      band: ARTIST_NAMES[artistFolder] ?? artistFolder,
-      source: 'guitar-solo-classification',
-      sourceFile: name,
-      tempo: parsed.tempo,
-      timeSignature: parsed.timeSignature,
-      key: parsed.key,
-      durationBeats: parsed.totalBeats,
-      totalBars: Math.max(1, Math.round(parsed.totalBeats / barLength)),
-      notes,
-      phrases,
-      techniques: techniquesOf({ notes } as LegendarySolo),
-      license: 'No licence published with the dataset — free for study, ask the author before redistribution.',
-      attribution: `Guitar Solo Classification (orchidas) — transcription of ${ARTIST_NAMES[artistFolder] ?? artistFolder}`,
-    };
-    solos.push(solo);
+      const barLength = parsed.timeSignature[0] * (4 / parsed.timeSignature[1]);
+      const phrases = parsed.sectionMarkers
+        .map((measure) => ({
+          index: 0,
+          start: (measure - 1) * barLength,
+          end: (measure - 1) * barLength + barLength,
+        }))
+        .filter((phrase) => phrase.start >= 0);
+
+      const partSuffix = soloParts.length > 1 ? `-${part.name.replace(/\s+/g, '').toLowerCase()}` : '';
+      const solo: LegendarySolo = {
+        id: `gsc-${artistFolder.toLowerCase()}-${prettifyTitle(name).toLowerCase().replace(/\s+/g, '-')}${partSuffix}`,
+        title: prettifyTitle(name) + (soloParts.length > 1 ? ` (${part.name})` : ''),
+        artist: ARTIST_NAMES[artistFolder] ?? artistFolder,
+        band: ARTIST_NAMES[artistFolder] ?? artistFolder,
+        source: 'guitar-solo-classification',
+        sourceFile: name,
+        tempo: parsed.tempo,
+        timeSignature: parsed.timeSignature,
+        key: parsed.key,
+        durationBeats: part.totalBeats,
+        totalBars: Math.max(1, Math.round(part.totalBeats / barLength)),
+        notes,
+        phrases,
+        techniques: techniquesOf({ notes } as LegendarySolo),
+        license: 'No licence published with the dataset — free for study, ask the author before redistribution.',
+        attribution: `Guitar Solo Classification (orchidas) — transcription of ${ARTIST_NAMES[artistFolder] ?? artistFolder}`,
+      };
+      solos.push(solo);
+    }
   }
 
   return { solos, skipped };
@@ -260,7 +295,14 @@ function importSourceC(): { solos: LegendarySolo[]; skipped: string[]; stats: Re
     }
     stats.techniqueEvents += result.techniqueEvents;
     stats.unattributed += result.unattributedTechniques;
-    solos.push(result.solo);
+    // Высоты EG-Solo записаны на октаву выше звучащих (см. GUITAR_OCTAVE).
+    const solo = result.solo;
+    solo.notes = solo.notes.map((note) => ({
+      ...note,
+      pitch: note.pitch + GUITAR_OCTAVE,
+      techniques: [...note.techniques],
+    }));
+    solos.push(solo);
   }
 
   return { solos, skipped, stats };

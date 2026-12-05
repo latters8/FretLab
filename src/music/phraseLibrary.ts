@@ -51,12 +51,251 @@ export interface MelodicFigure {
 }
 
 /**
+ * Фигуры по ритмике настоящих солов.
+ *
+ * Источник — библиотека legendary solos (252 соло, 46 659 нот). Разбор её
+ * ритма и контуров показал, что в живой игре чаще всего встречаются не
+ * длинные бега, а **короткие ячейки**:
+ *
+ *  - две шестнадцатые подряд — 60 случаев (самый частый ход вообще);
+ *  - три шестнадцатые — 16, четыре шестнадцатые — 24;
+ *  - шесть восьмых (2-2-2-2-2-2) — 7 случаев;
+ *  - синкопные «три шестнадцатые + пунктирная» и «восьмая + две шестнадцатые».
+ *
+ * По контурам (интервалы между соседними нотами) чаще всего идут **шаги**:
+ *
+ *  - повтор одной ноты (0, 0) — 17 случаев;
+ *  - шаг на ступень с возвратом (2, 0 и −2, 0) — 9;
+ *  - хроматический подъём (1, 2) — 4;
+ *  - вверх-вниз с возвратом (−2, 2, 0) — 3.
+ *
+ * Эти фигуры — **скелеты**, а не расшифровки: в них сохранён ритм и характер
+ * хода, но не конкретные ноты конкретного соло. Каждая фигура переносится в
+ * тональность аранжировки, ставится на аккорд и проверяется теорией, поэтому
+ * новый материал работает в любом ключе и звучит вместе с остальным.
+ *
+ * Они добавлены **сверху** канонической базы: классические ходы (бокс,
+ * пентатоника, галоп, арпеджио) остаются опорой, а эти дают живую
+ * короткую ритмику и появляются в дополнение к ним.
+ */
+export const REAL_SOLO_FIGURES: MelodicFigure[] = [
+  // ─────────────────── Короткие ячейки: шаг и повтор ───────────────────
+  {
+    id: 'solo-pair-step-up',
+    name: 'Пара шестнадцатых: шаг вверх',
+    styles: ['Rock', 'Hard Rock', 'Blues', 'Blues Rock', 'Punk Rock', 'Country', 'Funk', 'Neo Soul', 'Metal', 'Thrash Metal'],
+    offsets: [0, 2],
+    rhythm: [0.25, 0.25],
+    origin: 'scaleTone',
+    legato: false,
+    strong: false,
+    weight: 1.2,
+  },
+  {
+    id: 'solo-pair-step-down',
+    name: 'Пара шестнадцатых: шаг вниз',
+    styles: ['Rock', 'Hard Rock', 'Blues', 'Blues Rock', 'Punk Rock', 'Country', 'Funk', 'Neo Soul', 'Metal', 'Thrash Metal'],
+    offsets: [0, -2],
+    rhythm: [0.25, 0.25],
+    origin: 'scaleTone',
+    legato: false,
+    strong: false,
+    weight: 1.2,
+  },
+  {
+    id: 'solo-pair-repeat',
+    name: 'Повтор ноты на шестнадцатых',
+    styles: ['Rock', 'Hard Rock', 'Blues', 'Blues Rock', 'Punk Rock', 'Metal', 'Funk'],
+    offsets: [0, 0],
+    rhythm: [0.25, 0.25],
+    origin: 'scaleTone',
+    legato: false,
+    strong: false,
+    weight: 1,
+  },
+  {
+    id: 'solo-step-return-up',
+    name: 'Шаг вверх и возврат',
+    styles: ['Rock', 'Blues', 'Blues Rock', 'Country', 'Punk Rock', 'Neo Soul', 'Funk'],
+    offsets: [0, 2, 0],
+    rhythm: [0.25, 0.25, 0.25],
+    origin: 'scaleTone',
+    legato: false,
+    strong: false,
+    weight: 1.1,
+  },
+  {
+    id: 'solo-step-return-down',
+    name: 'Шаг вниз и возврат',
+    styles: ['Rock', 'Blues', 'Blues Rock', 'Country', 'Punk Rock', 'Neo Soul', 'Funk'],
+    offsets: [0, -2, 0],
+    rhythm: [0.25, 0.25, 0.25],
+    origin: 'scaleTone',
+    legato: false,
+    strong: false,
+    weight: 1.1,
+  },
+  {
+    id: 'solo-triple-steps-up',
+    name: 'Три шага вверх',
+    styles: ['Rock', 'Hard Rock', 'Punk Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues Rock'],
+    offsets: [0, 2, 3],
+    rhythm: [0.25, 0.25, 0.25],
+    origin: 'scaleTone',
+    legato: true,
+    strong: false,
+    weight: 1.2,
+  },
+  {
+    id: 'solo-triple-steps-down',
+    name: 'Три шага вниз',
+    styles: ['Rock', 'Hard Rock', 'Punk Rock', 'Metal', 'Thrash Metal', 'Groove Metal', 'Blues Rock'],
+    offsets: [0, -2, -3],
+    rhythm: [0.25, 0.25, 0.25],
+    origin: 'scaleTone',
+    legato: true,
+    strong: false,
+    weight: 1.2,
+  },
+
+  // ───────────────────── Ленты шестнадцатых ─────────────────────
+  {
+    id: 'solo-four-sixteenths-ladder',
+    name: 'Четыре шестнадцатые: лестница вверх',
+    styles: ['Rock', 'Hard Rock', 'Punk Rock', 'Metal', 'Thrash Metal', 'Blues Rock'],
+    offsets: [0, 2, 3, 5],
+    rhythm: [0.25, 0.25, 0.25, 0.25],
+    origin: 'scaleTone',
+    legato: true,
+    strong: false,
+    weight: 1.1,
+  },
+  {
+    id: 'solo-four-sixteenths-ladder-down',
+    name: 'Четыре шестнадцатые: лестница вниз',
+    styles: ['Rock', 'Hard Rock', 'Punk Rock', 'Metal', 'Thrash Metal', 'Blues Rock'],
+    offsets: [0, -2, -3, -5],
+    rhythm: [0.25, 0.25, 0.25, 0.25],
+    origin: 'scaleTone',
+    legato: true,
+    strong: false,
+    weight: 1.1,
+  },
+  {
+    id: 'solo-penta-ladder-sixteenths',
+    name: 'Пентатонная лестница на шестнадцатых',
+    styles: ['Rock', 'Hard Rock', 'Blues', 'Blues Rock', 'Country', 'Punk Rock', 'Neo Soul'],
+    offsets: [0, 3, 5, 7],
+    rhythm: [0.25, 0.25, 0.25, 0.25],
+    origin: 'scaleTone',
+    legato: true,
+    strong: false,
+    weight: 1.1,
+  },
+  {
+    id: 'solo-sixteenths-plus-quarter',
+    name: 'Четыре шестнадцатые и четверть',
+    styles: ['Rock', 'Hard Rock', 'Metal', 'Thrash Metal', 'Punk Rock'],
+    offsets: [0, 2, 3, 5],
+    rhythm: [0.25, 0.25, 0.25, 0.25, 1],
+    origin: 'scaleTone',
+    legato: false,
+    strong: false,
+    weight: 1,
+  },
+
+  // ───────────────────── Шесть восьмых ─────────────────────
+  {
+    id: 'solo-six-eighths-descend',
+    name: 'Шесть восьмых: спуск',
+    styles: ['Rock', 'Blues', 'Blues Rock', 'Country', 'Classical', 'Jazz', 'Neo Soul', 'Funk'],
+    offsets: [0, -2, -4, -5, -7, -9],
+    rhythm: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+    origin: 'scaleTone',
+    legato: true,
+    strong: false,
+    weight: 1,
+  },
+  {
+    id: 'solo-six-eighths-ascend',
+    name: 'Шесть восьмых: подъём',
+    styles: ['Rock', 'Blues', 'Blues Rock', 'Country', 'Classical', 'Jazz', 'Neo Soul', 'Funk'],
+    offsets: [0, 2, 4, 5, 7, 9],
+    rhythm: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+    origin: 'scaleTone',
+    legato: true,
+    strong: false,
+    weight: 1,
+  },
+
+  // ───────────────────── Синкопные ячейки ─────────────────────
+  {
+    id: 'solo-eighth-two-sixteenths',
+    name: 'Восьмая и две шестнадцатые',
+    styles: ['Rock', 'Blues', 'Blues Rock', 'Funk', 'Neo Soul', 'Country', 'Punk Rock'],
+    offsets: [0, 2, 4],
+    rhythm: [0.5, 0.25, 0.25],
+    origin: 'scaleTone',
+    legato: false,
+    strong: false,
+    weight: 1.1,
+  },
+  {
+    id: 'solo-two-sixteenths-eighth',
+    name: 'Две шестнадцатые и восьмая',
+    styles: ['Rock', 'Blues', 'Blues Rock', 'Funk', 'Neo Soul', 'Punk Rock', 'Country'],
+    offsets: [0, 2, 3],
+    rhythm: [0.25, 0.25, 0.5],
+    origin: 'scaleTone',
+    legato: false,
+    strong: false,
+    weight: 1.1,
+  },
+  {
+    id: 'solo-sixteenth-syncopation',
+    name: 'Синкопа: три шестнадцатые и пунктирная',
+    styles: ['Rock', 'Hard Rock', 'Blues', 'Blues Rock', 'Country', 'Punk Rock'],
+    offsets: [0, 2, 3],
+    rhythm: [0.25, 0.25, 0.75],
+    origin: 'scaleTone',
+    legato: false,
+    strong: false,
+    weight: 1.1,
+  },
+
+  // ───────────────────── Опорные ходы от аккорда ─────────────────────
+  {
+    id: 'solo-chord-step-up',
+    name: 'Шаг вверх от аккордовой точки',
+    styles: ['Rock', 'Hard Rock', 'Blues', 'Blues Rock', 'Country', 'Punk Rock', 'Metal'],
+    offsets: [0, 2],
+    rhythm: [0.25, 0.25],
+    origin: 'chordTone',
+    legato: false,
+    strong: true,
+    weight: 1.1,
+  },
+  {
+    id: 'solo-chord-step-down',
+    name: 'Шаг вниз от аккордовой точки',
+    styles: ['Rock', 'Hard Rock', 'Blues', 'Blues Rock', 'Country', 'Punk Rock', 'Metal'],
+    offsets: [0, -2],
+    rhythm: [0.25, 0.25],
+    origin: 'chordTone',
+    legato: false,
+    strong: true,
+    weight: 1.1,
+  },
+];
+
+/**
  * Библиотека фигур.
  *
  * Ритмы указаны в долях так, как их реально играют в стиле: в блюзе
  * длинная-короткая (шuffle), в фанке — шестнадцатые, в металле — галоп.
  */
 export const PHRASE_LIBRARY: MelodicFigure[] = [
+  ...REAL_SOLO_FIGURES,
   // ─────────────────────────────── Блюз ───────────────────────────────
   {
     id: 'blues-box-up',
