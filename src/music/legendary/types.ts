@@ -41,7 +41,7 @@ export const ARTICULATION_KINDS: readonly ArticulationKind[] = [
 ];
 
 /** Where a solo came from. Determines attribution and licence shown in the UI. */
-export type LegendarySource = 'guitar-solo-classification' | 'eg-solo' | 'session-solos';
+export type LegendarySource = 'guitar-solo-classification' | 'eg-solo';
 
 export interface LegendaryNote {
   /** MIDI note number, 0..127. */

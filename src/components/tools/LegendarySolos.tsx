@@ -23,7 +23,6 @@ interface Fragment {
 const SOURCE_LABELS: Record<LegendarySolo['source'], string> = {
   'guitar-solo-classification': 'Guitar Solo Classification',
   'eg-solo': 'EG-Solo',
-  'session-solos': 'Session Solos',
 };
 
 /**
@@ -69,7 +68,6 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
   const [fragmentId, setFragmentId] = useState('all');
   const [tempoScale, setTempoScale] = useState(1);
   const [loopOn, setLoopOn] = useState(false);
-  const [practiceMode, setPracticeMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadBeat, setPlayheadBeat] = useState<number | undefined>(undefined);
   const [soundMode, setSoundMode] = useState<GuitarSoundMode>(() =>
@@ -303,7 +301,7 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
             aria-label={isRu ? 'Поиск соло' : 'Search solos'}
           />
           <div className="legendary__filters" role="group" aria-label={isRu ? 'Источник' : 'Source'}>
-            {(['all', 'guitar-solo-classification', 'eg-solo', 'session-solos'] as SourceFilter[]).map((value) => (
+            {(['all', 'guitar-solo-classification', 'eg-solo'] as SourceFilter[]).map((value) => (
               <button
                 key={value}
                 type="button"
@@ -459,15 +457,6 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
                 <span>{isRu ? 'Цикл тактов' : 'Loop bars'}</span>
               </label>
 
-              <label className="legendary__toggle">
-                <input
-                  type="checkbox"
-                  checked={practiceMode}
-                  onChange={(event) => setPracticeMode(event.target.checked)}
-                />
-                <span>{isRu ? 'Без минусовки' : 'No backing'}</span>
-              </label>
-
               <div className="legendary__control">
                 <label htmlFor="legendary-sound">{isRu ? 'Звук' : 'Sound'}</label>
                 <select
@@ -490,19 +479,19 @@ const LegendarySolos: React.FC<LegendarySolosProps> = ({ locale }) => {
               </Button>
             </div>
 
-            {currentNoteLabel && !practiceMode ? (
-              <p className="legendary__readout">{currentNoteLabel}</p>
-            ) : null}
+            {/* Строка текущей ноты всегда на месте: пока она появляется и
+                исчезает, табулатура и гриф прыгают по экрану. */}
+            <p className="legendary__readout" aria-live="polite">
+              {currentNoteLabel}
+            </p>
 
-            {!practiceMode ? (
-              <LegendaryTab
-                notes={fragmentNotes}
-                startBeat={fragmentBeats.start}
-                endBeat={fragmentBeats.end}
-                beatsPerBar={bar}
-                playheadBeat={playheadBeat}
-              />
-            ) : null}
+            <LegendaryTab
+              notes={fragmentNotes}
+              startBeat={fragmentBeats.start}
+              endBeat={fragmentBeats.end}
+              beatsPerBar={bar}
+              playheadBeat={playheadBeat}
+            />
 
             <LegendaryFretboard notes={fragmentNotes} activePitches={activePitches} />
           </>

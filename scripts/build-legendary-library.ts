@@ -1,5 +1,5 @@
 /**
- * Builds the legendary solo library from the three allowed sources.
+ * Builds the legendary solo library from the allowed sources.
  *
  * The script is a one-off data tool — it is not part of the web app bundle.
  * It reads the downloaded source material and writes
@@ -10,8 +10,10 @@
  *
  * Environment overrides:
  *   LEGENDARY_SOURCE_A  folder with the Guitar Solo Classification MusicXML
- *   LEGENDARY_SOURCE_B  folder with the Session Solos .gp files
  *   LEGENDARY_SOURCE_C  folder with the EG-Solo export (note_midi, tech_midi, …)
+ *
+ * The Session Solos tabs (Guitar Pro) are deliberately not imported: their
+ * licence allows study downloads only, so they stay out of the public bundle.
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -19,9 +21,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { importEgSolo } from '../src/music/legendary/egSolo.ts';
-import { parseGpif } from '../src/music/legendary/gpif.ts';
 import { parseMusicXml } from '../src/music/legendary/musicXml.ts';
-import { readZipText } from '../src/music/legendary/zip.ts';
 import { compactSolo, type PackedLibrary, type PackedSolo } from '../src/music/legendary/library.ts';
 import type { ArticulationKind, LegendarySolo } from '../src/music/legendary/types.ts';
 
@@ -29,7 +29,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..');
 
 const sourceA = process.env.LEGENDARY_SOURCE_A ?? 'D:/fretlab-sources/Guitar-Solo-Classification/MusicXML';
-const sourceB = process.env.LEGENDARY_SOURCE_B ?? 'D:/fretlab-sources/session-solos-gp';
 const sourceC = process.env.LEGENDARY_SOURCE_C ?? 'D:/fretlab-sources/EG_Solo';
 const outputFile = resolve(repoRoot, 'src/data/legendaryLibrary.json');
 
@@ -187,77 +186,6 @@ function importSourceA(): { solos: LegendarySolo[]; skipped: string[] } {
 }
 
 // ---------------------------------------------------------------------------
-// Source B — Session Solos (Guitar Pro 7/8)
-// ---------------------------------------------------------------------------
-
-function guitaristFromSubtitle(subtitle: string | undefined): string | undefined {
-  if (!subtitle) return undefined;
-  const match = /\bby\s+(.+)$/i.exec(subtitle);
-  return match ? match[1].trim() : undefined;
-}
-
-async function importSourceB(): Promise<{ solos: LegendarySolo[]; skipped: string[] }> {
-  const solos: LegendarySolo[] = [];
-  const skipped: string[] = [];
-
-  for (const file of listFiles(sourceB, '.gp')) {
-    const name = basename(file);
-    let text: string | null = null;
-    try {
-      text = await readZipText(new Uint8Array(readFileSync(file)), 'Content/score.gpif');
-    } catch (error) {
-      skipped.push(`${name} (${(error as Error).message})`);
-      continue;
-    }
-    if (!text) {
-      skipped.push(`${name} (no score.gpif)`);
-      continue;
-    }
-    const parsed = parseGpif(text);
-    if (!parsed || parsed.notes.length === 0) {
-      skipped.push(`${name} (no notes)`);
-      continue;
-    }
-
-    const notes: LegendarySolo['notes'] = parsed.notes.map((note) => {
-      const result = {
-        pitch: note.pitch,
-        start: note.start,
-        duration: note.duration,
-        gate: note.duration,
-        techniques: note.techniques,
-      } as LegendarySolo['notes'][number];
-      if (note.string !== undefined) result.string = note.string;
-      if (note.fret !== undefined) result.fret = note.fret;
-      return result;
-    });
-
-    const barLength = parsed.timeSignature[0] * (4 / parsed.timeSignature[1]);
-    const solo: LegendarySolo = {
-      id: `ss-${prettifyTitle(name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-      title: parsed.title,
-      artist: guitaristFromSubtitle(parsed.subtitle),
-      band: parsed.artist,
-      source: 'session-solos',
-      sourceFile: name,
-      tempo: parsed.tempo,
-      timeSignature: parsed.timeSignature,
-      key: parsed.key,
-      durationBeats: parsed.durationBeats,
-      totalBars: Math.max(1, Math.round(parsed.durationBeats / barLength)),
-      notes,
-      phrases: [],
-      techniques: techniquesOf({ notes } as LegendarySolo),
-      license: '© Session Solos / JTal Guitars. Free download for personal study; redistribution is not permitted.',
-      attribution: `Session Solos / JTal Guitars — hand transcription by ${parsed.tabber ?? 'John Talman'}`,
-    };
-    solos.push(solo);
-  }
-
-  return { solos, skipped };
-}
-
-// ---------------------------------------------------------------------------
 // Source C — EG-Solo (MIDI + TSV)
 // ---------------------------------------------------------------------------
 
@@ -320,12 +248,10 @@ function egSoloTitle(id: string): string {
 async function main(): Promise<void> {
   console.log('source A (MusicXML):', sourceA);
   const a = importSourceA();
-  console.log('source B (Guitar Pro):', sourceB);
-  const b = await importSourceB();
   console.log('source C (EG-Solo):', sourceC);
   const c = importSourceC();
 
-  const solos = [...a.solos, ...b.solos, ...c.solos];
+  const solos = [...a.solos, ...c.solos];
 
   const techniques = new Set<ArticulationKind>();
   let articulated = 0;
@@ -347,7 +273,6 @@ async function main(): Promise<void> {
       sources: {
         'guitar-solo-classification': a.solos.length,
         'eg-solo': c.solos.length,
-        'session-solos': b.solos.length,
       },
       noteCount: notes,
     },
@@ -363,8 +288,8 @@ async function main(): Promise<void> {
   console.log('with articulation:', articulated, 'with string/fret:', fingered);
   console.log('techniques:', library.meta.techniques.join(', '));
   console.log('EG-Solo technique events:', c.stats.techniqueEvents, 'unattributed:', c.stats.unattributed);
-  console.log('skipped A:', a.skipped.length, 'B:', b.skipped.length, 'C:', c.skipped.length);
-  for (const item of [...a.skipped, ...b.skipped, ...c.skipped].slice(0, 20)) console.log('  skipped:', item);
+  console.log('skipped A:', a.skipped.length, 'C:', c.skipped.length);
+  for (const item of [...a.skipped, ...c.skipped].slice(0, 20)) console.log('  skipped:', item);
   console.log('written:', outputFile, (statSync(outputFile).size / 1024 / 1024).toFixed(2), 'MB');
 }
 

@@ -264,6 +264,10 @@
 
 .legendary__readout {
   margin: 0;
+  /* Резервируем строку заранее: появление и исчезновение подписи не должны
+     сдвигать табулатуру и гриф. */
+  min-height: 1.4em;
+  line-height: 1.4;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   color: var(--accent);
