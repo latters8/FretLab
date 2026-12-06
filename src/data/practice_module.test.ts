@@ -204,6 +204,124 @@ describe('lesson teaching blocks', () => {
   });
 });
 
+describe('lesson tabs and real playing', () => {
+  // Конвенция репозитория: индекс струны 0 = высокая E, 5 = низкая E.
+  const OPEN_STRING_MIDI = [64, 59, 55, 50, 45, 40];
+  const PITCH_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  const pitchName = (stringIndex: number, fret: number): string =>
+    PITCH_NAMES[(OPEN_STRING_MIDI[stringIndex] + fret) % 12];
+
+  const A_MINOR_PENTATONIC = ['A', 'C', 'D', 'E', 'G'];
+  const A_MINOR_BLUES = ['A', 'C', 'D', 'D#', 'E', 'G'];
+
+  // Уроки, в которых табулатура — это гамма: ноты вне тоники здесь ошибка.
+  const SCALE_LESSONS: Record<string, string[]> = {
+    pentatonic_box1: A_MINOR_PENTATONIC,
+    pentatonic_box2_3: A_MINOR_PENTATONIC,
+    three_octave_scale: A_MINOR_PENTATONIC,
+    speed_drills: A_MINOR_PENTATONIC,
+    pick_grip: A_MINOR_PENTATONIC,
+    string_skipping: A_MINOR_PENTATONIC,
+    tapping: A_MINOR_PENTATONIC,
+    fingerstyle_technique: A_MINOR_PENTATONIC,
+    blues_scale: A_MINOR_BLUES,
+  };
+
+  // Лады, где струна делится на узлы и звучит гармоника.
+  const HARMONIC_FRETS = [4, 5, 7, 9, 12, 16, 17, 19, 24];
+
+  it('keeps every tab note on the guitar', () => {
+    for (const exercise of EXERCISES) {
+      for (const note of exercise.tabData?.notes ?? []) {
+        expect(Number.isInteger(note.string), `${exercise.id}: не целый индекс струны ${note.string}`)
+          .toBe(true);
+        expect(note.string, `${exercise.id}: струна ${note.string} вне 0..5`).toBeGreaterThanOrEqual(0);
+        expect(note.string, `${exercise.id}: струна ${note.string} вне 0..5`).toBeLessThanOrEqual(5);
+        expect(note.fret, `${exercise.id}: лад ${note.fret} вне 0..24`).toBeGreaterThanOrEqual(0);
+        expect(note.fret, `${exercise.id}: лад ${note.fret} вне 0..24`).toBeLessThanOrEqual(24);
+        expect(note.duration?.trim().length ?? 0, `${exercise.id}: у ноты нет длительности`)
+          .toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('plays the scale lessons with the notes of the scale', () => {
+    for (const [id, scale] of Object.entries(SCALE_LESSONS)) {
+      const exercise = EXERCISES.find((item) => item.id === id);
+      expect(exercise, `нет урока ${id}`).toBeDefined();
+      for (const note of exercise!.tabData?.notes ?? []) {
+        const name = pitchName(note.string, note.fret);
+        expect(scale, `${id}: нота ${name} не входит в тональность`).toContain(name);
+      }
+    }
+  });
+
+  it('names only the strings it really plays', () => {
+    for (const exercise of EXERCISES) {
+      const notes = exercise.tabData?.notes ?? [];
+      if (notes.length === 0) continue;
+      const played = new Set(notes.map((note) => note.string + 1));
+      const text = exercise.fingerPosition ?? '';
+      const mentioned = new Set<number>();
+      for (const match of text.matchAll(/(\d)\s*[-‑–]?\s*(?:й|я|ю|е|ом)\s+струн/g)) {
+        mentioned.add(Number(match[1]));
+      }
+      for (const match of text.matchAll(/[pima]\s*[—–-]\s*(\d)\s*-я/g)) {
+        mentioned.add(Number(match[1]));
+      }
+      for (const string of mentioned) {
+        expect(played.has(string), `${exercise.id}: текст называет ${string}-ю струну, а в табе её нет`)
+          .toBe(true);
+      }
+    }
+  });
+
+  it('pulls bends on the thin strings and reaches the target note', () => {
+    const exercise = EXERCISES.find((item) => item.id === 'bend_vibrato');
+    const notes = exercise?.tabData?.notes ?? [];
+    const bends = notes.filter((note) => note.technique === 'bend');
+    expect(bends.length, 'в уроке бендов нет').toBeGreaterThan(0);
+    for (const bend of bends) {
+      // Бенд тянут на 2-й или 3-й струне: на низких струнах его не тянут.
+      expect([1, 2], `бенд на струне ${bend.string + 1}`).toContain(bend.string);
+      const target = notes[notes.indexOf(bend) + 1];
+      expect(target, 'после бенда нет целевой ноты').toBeDefined();
+      expect(target!.string).toBe(bend.string);
+      expect(target!.fret - bend.fret, 'бенд должен тянуться на тон (два лада)').toBe(2);
+    }
+  });
+
+  it('touches the strings only where harmonics live', () => {
+    const exercise = EXERCISES.find((item) => item.id === 'harmonics');
+    const notes = exercise?.tabData?.notes ?? [];
+    expect(notes.length, 'в уроке гармоник нет').toBeGreaterThan(0);
+    for (const note of notes) {
+      expect(
+        note.technique === 'harmonic' || note.technique === 'harmonic-touch',
+        `нота на ${note.fret}-м ладу не помечена как гармоника`,
+      ).toBe(true);
+      if (note.technique === 'harmonic') {
+        expect(HARMONIC_FRETS, `${note.fret}-й лад не даёт гармоники`).toContain(note.fret);
+      }
+    }
+  });
+
+  it('explains in every lesson where the technique is used', () => {
+    for (const exercise of EXERCISES) {
+      expect(exercise.whereUsed?.trim().length ?? 0, `${exercise.id}: нет блока «Где это играют»`)
+        .toBeGreaterThan(60);
+    }
+  });
+
+  it('keeps no dead ASCII tablature next to the live one', () => {
+    for (const exercise of EXERCISES) {
+      const data = exercise.content?.data ?? {};
+      expect(data.tab, `${exercise.id}: остался мёртвый ASCII-таб`).toBeUndefined();
+    }
+  });
+});
+
 describe('getNextExercise', () => {
   it('offers an exercise in every level right away', () => {
     const progress = getUserProgress();

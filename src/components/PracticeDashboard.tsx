@@ -350,7 +350,7 @@ const PracticeDashboard: React.FC = () => {
                 {/* Цифра лада */}
                 <text 
                   x={x} y={y + 4} 
-                  fill={note.technique === 'bend' || note.technique === 'vibrato' ? 'var(--accent)' : 'var(--text-primary)'} 
+                  fill={note.technique === 'bend' || note.technique === 'vibrato' || note.technique === 'harmonic' || note.technique === 'harmonic-touch' ? 'var(--accent)' : 'var(--text-primary)'} 
                   fontSize="13" 
                   fontWeight={note.technique === 'bend' ? 900 : 700} 
                   fontFamily="monospace" 
@@ -371,6 +371,12 @@ const PracticeDashboard: React.FC = () => {
                 )}
                 {note.technique === 'bend' && (
                   <text x={x} y={y - 16} fill="var(--accent)" fontSize="9" fontWeight="800" textAnchor="middle">b</text>
+                )}
+                {note.technique === 'vibrato' && (
+                  <text x={x} y={y - 16} fill="var(--accent)" fontSize="9" fontWeight="800" textAnchor="middle">~</text>
+                )}
+                {(note.technique === 'harmonic' || note.technique === 'harmonic-touch') && (
+                  <text x={x} y={y - 16} fill="var(--accent)" fontSize="11" fontWeight="800" textAnchor="middle">◇</text>
                 )}
               </g>
             );
@@ -496,6 +502,23 @@ const PracticeDashboard: React.FC = () => {
             </div>
             <div style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.6', whiteSpace: 'pre-wrap' }}>
               {exercise.technique}
+            </div>
+          </div>
+        )}
+
+        {/* 📍 Где это играют */}
+        {exercise.whereUsed && (
+          <div style={{
+            background: 'var(--bg-primary)',
+            padding: '16px 20px',
+            borderRadius: '8px',
+            border: '1px solid var(--border-color)'
+          }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '4px' }}>
+              📍 Где это играют
+            </div>
+            <div style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.6', whiteSpace: 'pre-wrap' }}>
+              {exercise.whereUsed}
             </div>
           </div>
         )}
