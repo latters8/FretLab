@@ -48,14 +48,18 @@ describe('practice levels', () => {
     }
   });
 
-  it('gives every level 6-7 lessons', () => {
+  it('gives every level ten lessons', () => {
     for (const plan of PRACTICE_PLANS) {
-      expect(plan.exercises.length, `уровень ${plan.level}`).toBeGreaterThanOrEqual(6);
-      expect(plan.exercises.length, `уровень ${plan.level}`).toBeLessThanOrEqual(7);
+      expect(plan.exercises.length, `уровень ${plan.level}`).toBe(10);
     }
   });
 
-  it('numbers the lessons from 1 to 28 without repeats', () => {
+  it('builds a course of forty lessons', () => {
+    expect(EXERCISES.length).toBe(40);
+    expect(PRACTICE_PLANS.flatMap((plan) => plan.exercises).length).toBe(40);
+  });
+
+  it('numbers the lessons from 1 to 40 without repeats', () => {
     const numbers = EXERCISES.map((exercise) => {
       const match = exercise.title.match(/Урок (\d+)/);
       return match ? Number(match[1]) : NaN;
@@ -82,6 +86,23 @@ describe('practice levels', () => {
       const topics = plan.exercises.map((exercise) => exercise.title.replace(/^.*Урок \d+: /, ''));
       expect(new Set(topics).size, `уровень ${plan.level}: повтор темы`).toBe(topics.length);
     }
+  });
+
+  it('never repeats a topic across the whole course', () => {
+    const topics = PRACTICE_PLANS.flatMap((plan) =>
+      plan.exercises.map((exercise) => exercise.title.replace(/^.*Урок \d+: /, '')),
+    );
+    expect(new Set(topics).size, 'тема повторяется в курсе').toBe(topics.length);
+  });
+
+  it('keeps the lesson numbers in one continuous ladder across levels', () => {
+    const numbers = PRACTICE_PLANS.flatMap((plan) =>
+      plan.exercises.map((exercise) => {
+        const match = exercise.title.match(/Урок (\d+)/);
+        return match ? Number(match[1]) : NaN;
+      }),
+    );
+    expect(numbers).toEqual(Array.from({ length: 40 }, (_, index) => index + 1));
   });
 
   it('puts a same-level prerequisite before the exercise that needs it', () => {
