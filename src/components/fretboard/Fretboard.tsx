@@ -219,21 +219,7 @@ padding: isMobile ? '12px' : '16px',
       border: '1px solid var(--border-color)',
     }}>
 
-{/* ── Header: title ── */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: '16px',
-        flexWrap: 'wrap',
-        gap: '8px',
-      }}>
-        <span className="fl-section-label" style={{ color: 'var(--accent)', fontSize: '13px', letterSpacing: '1px' }}>
-          {t.fretboard.title}
-        </span>
-      </div>
-
-      {/* ── Controls row (single row on desktop) ── */}
+{/* ── Controls row (single row on desktop) ── */}
       <div className="fl-section-panel" style={{ marginBottom: '16px', justifyContent: 'space-between' }}>
         {/* Left: key + mode + display mode toggle */}
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>

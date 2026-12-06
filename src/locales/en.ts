@@ -65,7 +65,6 @@ nav: {
     loadVideo: 'Load video',
   },
   fretboard: {
-    title: 'Fretboard Engine',
     key: 'Key',
     mode: 'Mode',
     display: 'Display',
@@ -99,6 +98,12 @@ nav: {
     playGenerated: 'Play',
     generateNew: 'Generate new phrase',
     generatingPhrase: 'Generating...',
+    phrase: 'Phrase',
+    scale: 'Scale',
+    showPhrase: 'Show the phrase',
+    showScale: 'Show the scale',
+    playScale: 'Play the scale',
+    position: 'position',
   },
   soloGenerator: {
     title: 'AI Solo Generator',

@@ -245,7 +245,6 @@ case 'OPEN_ENGINE':
         return (
           <main className="center-column">
             <section className="page-context" aria-label={NAV_MODULES.engine.title}>
-              <p className="page-context__eyebrow">{NAV_MODULES.engine.title}</p>
               <p className="page-context__description">{pageDescriptions.engine}</p>
             </section>
             <div className="engine-page-layout">

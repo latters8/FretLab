@@ -1,11 +1,13 @@
 // src/components/fretboard/Tablature.tsx
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type React from 'react';
 import { useMusic } from '../../context/MusicContext';
-import { createPhraseSeed, generateSmartLick, type Lick } from '../../services/AIEngine';
+import { createPhraseSeed, generateSmartLick, type Lick, type LickNote } from '../../services/AIEngine';
 import { MAX_VARIATION } from '../../music/generators';
 import { buildModeProgression } from '../../music/progression';
+import { buildScaleTab, scalePlayback, scaleTabRange, type ScaleTabNote } from '../../music/scaleTab';
+import { MUSIC_MODES } from '../../music/tonic';
 import { generateTips, type Tip } from '../../utils/tipsGenerator';
 import TablatureDisplay from './TablatureDisplay';
 import AnimatedTipBlock from '../tips/AnimatedTipBlock';
@@ -16,18 +18,35 @@ import { useTranslation } from '../../context/LocaleContext';
 
 const OPEN_FREQS = [329.63, 246.94, 196.00, 146.83, 110.00, 82.41];
 
+/** Нота позиции гаммы в формате табулатуры. */
+const toLickNote = (note: ScaleTabNote): LickNote => ({
+  string: note.string,
+  fret: note.fret,
+  duration: note.duration,
+  accent: false,
+  isRest: false,
+});
+
 interface TablatureProps {
   compact?: boolean;
 }
 
+/** Шаг проигрывания: нота и её индекс в табулатуре (для подсветки). */
+interface PlayStep {
+  note: LickNote;
+  index: number;
+}
+
 const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const { mode, keyNote, getScaleNotes, getDiatonicChords, bpm, timeSignature } = useMusic();
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [currentLick, setCurrentLick] = useState<Lick | null>(null);
   const [localActiveStep, setLocalActiveStep] = useState<number>(-1);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
+  /** Что показывает блок: сгенерированную фразу или гамму в табулатуре. */
+  const [view, setView] = useState<'phrase' | 'scale'>('phrase');
   /** Сколько тактов в фразе: по умолчанию один, взять можно до четырёх. */
   const [phraseBars, setPhraseBars] = useState(1);
   /**
@@ -57,6 +76,18 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
   }, []);
   
   const effectiveCompact = compact || isMobile;
+
+  /**
+   * Гамма выбранной тональности и лада — одна позиция на грифе.
+   *
+   * Пересобирается сама, когда меняется тема: ноты гаммы и лад задаёт
+   * контекст, а позиция считается по ним.
+   */
+  const scaleTab = useMemo(() => buildScaleTab({ scaleNotes: getScaleNotes() }), [getScaleNotes]);
+  const scaleLickNotes = useMemo(() => scaleTab.map(toLickNote), [scaleTab]);
+  const scaleRange = scaleTabRange(scaleTab);
+  const scaleMode = MUSIC_MODES.find((option) => option.value === mode);
+  const scaleName = `${keyNote} ${scaleMode ? (locale === 'ru' ? scaleMode.ru : scaleMode.en) : mode}`;
 
   const timeoutsRef = useRef<number[]>([]);
   const playbackIdRef = useRef<number>(0);
@@ -160,8 +191,8 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
   };
 
   // 🎸 Воспроизведение через Tone.Part + AudioManager (как в SoloGenerator)
-  const playLickAudio = async () => {
-    if (!currentLick || isPlayingAudio) return;
+  const playSteps = async (steps: PlayStep[]) => {
+    if (steps.length === 0 || isPlayingAudio) return;
 
     stopPlayback();
 
@@ -182,7 +213,8 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
       const events: any[] = [];
       let totalDurationSec = 0;
 
-      currentLick.notes.forEach((note, index) => {
+      steps.forEach((step) => {
+        const note = step.note;
         const durationMap: Record<string, number> = { '4n': 1.0, '8n': 0.5, '16n': 0.25, '2n': 2.0 };
         const factor = durationMap[note.duration || '8n'] || 0.5;
         const actualDurationSec = quarterDuration * factor;
@@ -193,7 +225,7 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
         // Визуальная подсветка активной ноты через setTimeout (не звук!)
         const timeoutId = window.setTimeout(() => {
           if (playbackIdRef.current !== currentPlaybackId) return;
-          setLocalActiveStep(index);
+          setLocalActiveStep(step.index);
         }, timeSec * 1000);
         timeoutsRef.current.push(timeoutId);
 
@@ -207,7 +239,7 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
             freq,
             duration: actualDurationSec,
             velocity,
-            index
+            index: step.index
           });
         }
       });
@@ -239,9 +271,24 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
       timeoutsRef.current.push(endTimeout);
 
     } catch (err) {
-      console.error('[Tablature] playLickAudio error:', err);
+      console.error('[Tablature] playback error:', err);
       stopPlayback();
     }
+  };
+
+  /** Проиграть фразу. */
+  const playPhrase = () =>
+    playSteps(currentLick ? currentLick.notes.map((note, index) => ({ note, index })) : []);
+
+  /** Проиграть гамму позиции: вверх и обратно. */
+  const playScale = () =>
+    playSteps(scalePlayback(scaleTab).map((step) => ({ note: toLickNote(step.note), index: step.index })));
+
+  /** Переключение «фраза / гамма»: перед переключением звук останавливается. */
+  const handleViewChange = (next: 'phrase' | 'scale') => {
+    if (next === view) return;
+    stopPlayback();
+    setView(next);
   };
 
   useEffect(() => {
@@ -254,10 +301,37 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
       <div style={{ padding: effectiveCompact ? '10px 16px' : '16px 24px', background: 'var(--bg-primary)', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
 <span style={{ fontSize: effectiveCompact ? '11px' : '12px', color: 'var(--text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>🎲 {t.tablature.title}</span>
-          <span style={{ fontSize: effectiveCompact ? '13px' : '14px', fontWeight: 900, color: 'var(--accent)' }}>{currentLick ? currentLick.name : t.tablature.generatingPhrase}</span>
+          <span style={{ fontSize: effectiveCompact ? '13px' : '14px', fontWeight: 900, color: 'var(--accent)' }}>
+            {view === 'scale'
+              ? `${scaleName}${scaleRange ? ` · ${t.tablature.position} ${scaleRange.from}–${scaleRange.to}` : ''}`
+              : currentLick ? currentLick.name : t.tablature.generatingPhrase}
+          </span>
         </div>
 
         <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap', width: effectiveCompact ? '100%' : 'auto', marginTop: effectiveCompact ? '8px' : '0' }}>
+          <div style={{ display: 'flex', gap: '4px' }}>
+            <Button
+              variant="secondary"
+              size={effectiveCompact ? 'md' : 'sm'}
+              active={view === 'phrase'}
+              onClick={() => handleViewChange('phrase')}
+              aria-label={t.tablature.showPhrase}
+            >
+              {t.tablature.phrase}
+            </Button>
+            <Button
+              variant="secondary"
+              size={effectiveCompact ? 'md' : 'sm'}
+              active={view === 'scale'}
+              onClick={() => handleViewChange('scale')}
+              aria-label={t.tablature.showScale}
+            >
+              {t.tablature.scale}
+            </Button>
+          </div>
+
+          {view === 'phrase' && (
+            <>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 800 }}>{t.tablature.bars}</span>
             <select
@@ -294,6 +368,8 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
               style={{ width: '104px', minWidth: '104px', borderRadius: '6px' }}
             />
           </div>
+            </>
+          )}
 
           {!effectiveCompact && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -307,13 +383,14 @@ const Tablature: React.FC<TablatureProps> = ({ compact = false }) => {
             <Button
               variant={isPlayingAudio ? 'danger' : 'primary'}
               size={effectiveCompact ? 'md' : 'sm'}
-              onClick={isPlayingAudio ? stopPlayback : playLickAudio}
-disabled={!isPlayingAudio && (isGenerating || !currentLick)}
-              aria-label={isPlayingAudio ? t.tablature.stopPlayback : t.tablature.playGenerated}
+              onClick={isPlayingAudio ? stopPlayback : view === 'scale' ? playScale : playPhrase}
+disabled={!isPlayingAudio && (isGenerating || (view === 'scale' ? scaleTab.length === 0 : !currentLick))}
+              aria-label={isPlayingAudio ? t.tablature.stopPlayback : view === 'scale' ? t.tablature.playScale : t.tablature.playGenerated}
             >
               {isPlayingAudio ? t.tablature.stop : t.tablature.play}
             </Button>
 
+            {view === 'phrase' && (
             <Button
               variant="secondary"
               size={effectiveCompact ? 'md' : 'sm'}
@@ -324,15 +401,16 @@ disabled={!isPlayingAudio && (isGenerating || !currentLick)}
             >
               {t.tablature.regenerate}
             </Button>
+            )}
           </div>
         </div>
       </div>
 
 <div style={{ padding: effectiveCompact ? '12px' : '24px', overflowX: 'auto', background: 'var(--bg-primary)', flex: 1, display: 'flex', alignItems: 'flex-start' }}>
-<TablatureDisplay notes={currentLick ? currentLick.notes : []} activeStep={localActiveStep} isGenerating={isGenerating} compact={effectiveCompact} noteSpacing={effectiveCompact ? 50 : 70} height={effectiveCompact ? 160 : 260} />
+<TablatureDisplay notes={view === 'scale' ? scaleLickNotes : currentLick ? currentLick.notes : []} activeStep={localActiveStep} isGenerating={isGenerating} compact={effectiveCompact} noteSpacing={effectiveCompact ? 50 : 70} height={effectiveCompact ? 160 : 260} />
       </div>
 
-      {tips.length > 0 && !effectiveCompact && (
+      {tips.length > 0 && !effectiveCompact && view === 'phrase' && (
         <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border-color)', background: 'var(--bg-primary)' }}>
 <div style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px' }}>{t.tablature.tips}</div>
           <AnimatedTipBlock tips={tips} />

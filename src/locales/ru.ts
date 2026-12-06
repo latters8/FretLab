@@ -63,7 +63,6 @@ nav: {
     loadVideo: 'Загрузить видео',
   },
   fretboard: {
-    title: 'Гриф гитары',
     key: 'Тональность',
     mode: 'Лад',
     display: 'Отображение',
@@ -97,6 +96,12 @@ nav: {
     playGenerated: 'Воспроизвести',
     generateNew: 'Сгенерировать новую фразу',
     generatingPhrase: 'Генерация...',
+    phrase: 'Фраза',
+    scale: 'Гамма',
+    showPhrase: 'Показать фразу',
+    showScale: 'Показать гамму',
+    playScale: 'Проиграть гамму',
+    position: 'позиция',
   },
   soloGenerator: {
     title: 'AI Solo Generator',
