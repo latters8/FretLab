@@ -47,6 +47,57 @@ describe('practice levels', () => {
       expect(exercise.practiceSteps?.length ?? 0).toBeGreaterThan(0);
     }
   });
+
+  it('gives every level 6-7 lessons', () => {
+    for (const plan of PRACTICE_PLANS) {
+      expect(plan.exercises.length, `уровень ${plan.level}`).toBeGreaterThanOrEqual(6);
+      expect(plan.exercises.length, `уровень ${plan.level}`).toBeLessThanOrEqual(7);
+    }
+  });
+
+  it('numbers the lessons from 1 to 28 without repeats', () => {
+    const numbers = EXERCISES.map((exercise) => {
+      const match = exercise.title.match(/Урок (\d+)/);
+      return match ? Number(match[1]) : NaN;
+    });
+    expect(numbers.every((n) => Number.isInteger(n))).toBe(true);
+    expect(new Set(numbers).size).toBe(EXERCISES.length);
+    expect([...numbers].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: EXERCISES.length }, (_, index) => index + 1),
+    );
+  });
+
+  it('keeps the schedule and the plan list in the same order', () => {
+    for (const plan of PRACTICE_PLANS) {
+      const fromSchedule = plan.schedule.flatMap((day) => day.exercises);
+      expect(plan.exercises.map((e) => e.id)).toEqual(fromSchedule);
+      expect(plan.schedule.map((day) => day.day)).toEqual(
+        Array.from({ length: plan.schedule.length }, (_, index) => index + 1),
+      );
+    }
+  });
+
+  it('never repeats a topic inside a level', () => {
+    for (const plan of PRACTICE_PLANS) {
+      const topics = plan.exercises.map((exercise) => exercise.title.replace(/^.*Урок \d+: /, ''));
+      expect(new Set(topics).size, `уровень ${plan.level}: повтор темы`).toBe(topics.length);
+    }
+  });
+
+  it('puts a same-level prerequisite before the exercise that needs it', () => {
+    for (const plan of PRACTICE_PLANS) {
+      const order = new Map(plan.exercises.map((exercise, index) => [exercise.id, index]));
+      for (const exercise of plan.exercises) {
+        for (const prerequisite of exercise.prerequisites ?? []) {
+          if (!order.has(prerequisite)) continue;
+          expect(
+            order.get(prerequisite)!,
+            `${exercise.id} идёт раньше своей предпосылки ${prerequisite}`,
+          ).toBeLessThan(order.get(exercise.id)!);
+        }
+      }
+    }
+  });
 });
 
 describe('getNextExercise', () => {
@@ -87,5 +138,20 @@ describe('getNextExercise', () => {
       completedExercises: advanced.exercises.map((e) => e.id),
     };
     expect(getNextExercise(progress, advanced)).toBeNull();
+  });
+
+  it('walks through every level in the planned order', () => {
+    for (const plan of PRACTICE_PLANS) {
+      const completed: string[] = [];
+      const offered: string[] = [];
+      for (let step = 0; step < plan.exercises.length; step += 1) {
+        const next = getNextExercise({ ...getUserProgress(), completedExercises: completed }, plan);
+        expect(next, `уровень ${plan.level} застрял на шаге ${step}`).not.toBeNull();
+        offered.push(next!.id);
+        completed.push(next!.id);
+      }
+      expect(offered, `уровень ${plan.level}`).toEqual(plan.exercises.map((e) => e.id));
+      expect(getNextExercise({ ...getUserProgress(), completedExercises: completed }, plan)).toBeNull();
+    }
   });
 });
