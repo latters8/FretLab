@@ -483,6 +483,23 @@ const PracticeDashboard: React.FC = () => {
           </div>
         )}
 
+        {/* 🦾 Техника рук */}
+        {exercise.technique && (
+          <div style={{ 
+            background: 'rgba(0,255,157,0.05)', 
+            padding: '16px 20px', 
+            borderRadius: '8px',
+            border: '1px solid rgba(0,255,157,0.15)'
+          }}>
+            <div style={{ fontSize: '12px', color: 'var(--accent)', marginBottom: '8px' }}>
+              🦾 Техника рук
+            </div>
+            <div style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.6', whiteSpace: 'pre-wrap' }}>
+              {exercise.technique}
+            </div>
+          </div>
+        )}
+
         {/* 💡 Советы */}
         {exercise.tips && exercise.tips.length > 0 && (
           <div style={{ 
@@ -518,6 +535,108 @@ const PracticeDashboard: React.FC = () => {
                 <li key={idx}>{step}</li>
               ))}
             </ol>
+          </div>
+        )}
+
+        {/* 🎯 Конкретные упражнения */}
+        {exercise.drills && exercise.drills.length > 0 && (
+          <div style={{ 
+            background: 'var(--bg-primary)', 
+            padding: '16px 20px', 
+            borderRadius: '8px',
+            border: '1px solid var(--border-color)'
+          }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>
+              🎯 Что именно играть
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {exercise.drills.map((drill, idx) => (
+                <div key={idx} style={{ borderLeft: '2px solid var(--accent)', paddingLeft: '12px' }}>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '2px' }}>
+                    {drill.title}
+                  </div>
+                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
+                    {drill.task}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 👂 Что слушать */}
+        {exercise.listening && exercise.listening.length > 0 && (
+          <div style={{ 
+            background: 'var(--bg-primary)', 
+            padding: '16px 20px', 
+            borderRadius: '8px',
+            border: '1px solid var(--border-color)'
+          }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px' }}>
+              👂 Что слушать в своей игре
+            </div>
+            <ul style={{ margin: 0, paddingLeft: '20px', color: 'var(--text-secondary)', fontSize: '14px', lineHeight: '1.8' }}>
+              {exercise.listening.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* ✅ Как оценить результат */}
+        {exercise.selfCheck && exercise.selfCheck.length > 0 && (
+          <div style={{ 
+            background: 'rgba(0,255,157,0.05)', 
+            padding: '16px 20px', 
+            borderRadius: '8px',
+            border: '1px solid rgba(0,255,157,0.15)'
+          }}>
+            <div style={{ fontSize: '12px', color: 'var(--accent)', marginBottom: '8px' }}>
+              ✅ Как оценить свой результат
+            </div>
+            <ul style={{ margin: 0, paddingLeft: '20px', color: 'var(--text-secondary)', fontSize: '14px', lineHeight: '1.8' }}>
+              {exercise.selfCheck.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* 🔗 Где тренироваться на площадке */}
+        {exercise.references && exercise.references.length > 0 && (
+          <div style={{ 
+            background: 'var(--bg-primary)', 
+            padding: '16px 20px', 
+            borderRadius: '8px',
+            border: '1px solid var(--border-color)'
+          }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>
+              🔗 Где тренироваться на площадке
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {exercise.references.map((reference, idx) => (
+                <a
+                  key={idx}
+                  href={`#${reference.slug}`}
+                  style={{
+                    display: 'block',
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-color)',
+                    color: 'var(--text-primary)',
+                    textDecoration: 'none'
+                  }}
+                >
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--accent)', marginBottom: '2px' }}>
+                    → {reference.title}
+                  </div>
+                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
+                    {reference.task}
+                  </div>
+                </a>
+              ))}
+            </div>
           </div>
         )}
 

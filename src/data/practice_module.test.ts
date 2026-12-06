@@ -10,6 +10,40 @@ import {
 
 const LEVELS = ['beginner', 'intermediate', 'advanced', 'pro'];
 
+// Разделы площадки, на которые уроки могут ссылаться.
+const SECTION_SLUGS = [
+  'fretboard',
+  'improvisation',
+  'chord-dictionary',
+  'solo-generator',
+  'guitar-processor',
+  'practice',
+  'game-room',
+  'ear-trainer',
+  'phrase-detector',
+  'legendary-solos',
+];
+
+// Уроки, где вместо «найди сам» даны конкретные упражнения,
+// задания на слух, критерии оценки и ссылки на разделы площадки.
+const GUIDED_LESSONS = [
+  'tuning_setup',
+  'pick_grip',
+  'chord_progression',
+  'chord_inversions',
+  'double_stops',
+  'song_learning',
+  'shuffle_rhythm',
+  'comping',
+  'speed_drills',
+  'picking_economics',
+  'fingerstyle_technique',
+  'song_arrangement',
+  'first_riff',
+  'play_along',
+  'interval_ear_training',
+];
+
 describe('practice levels', () => {
   it('has a plan for every level', () => {
     for (const level of LEVELS) {
@@ -116,6 +150,55 @@ describe('practice levels', () => {
             `${exercise.id} идёт раньше своей предпосылки ${prerequisite}`,
           ).toBeLessThan(order.get(exercise.id)!);
         }
+      }
+    }
+  });
+});
+
+describe('lesson teaching blocks', () => {
+  it('explains the hand technique in every lesson', () => {
+    for (const exercise of EXERCISES) {
+      expect(exercise.technique?.trim().length ?? 0, `${exercise.id}: нет блока о технике рук`)
+        .toBeGreaterThan(0);
+    }
+  });
+
+  it('gives the guided lessons concrete exercises, listening tasks and a self-check', () => {
+    for (const id of GUIDED_LESSONS) {
+      const exercise = EXERCISES.find((item) => item.id === id);
+      expect(exercise, `нет урока ${id}`).toBeDefined();
+      expect(exercise!.drills?.length ?? 0, `${id}: нет конкретных упражнений`).toBeGreaterThan(0);
+      expect(exercise!.listening?.length ?? 0, `${id}: нет заданий на слух`).toBeGreaterThan(0);
+      expect(exercise!.selfCheck?.length ?? 0, `${id}: нет критериев оценки`).toBeGreaterThan(0);
+      expect(exercise!.references?.length ?? 0, `${id}: нет ссылок на разделы площадки`).toBeGreaterThan(0);
+    }
+  });
+
+  it('gives every drill a title and a task', () => {
+    for (const exercise of EXERCISES) {
+      for (const drill of exercise.drills ?? []) {
+        expect(drill.title.trim().length, `${exercise.id}: упражнение без названия`).toBeGreaterThan(0);
+        expect(drill.task.trim().length, `${exercise.id}: упражнение «${drill.title}» без задания`)
+          .toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('points only at sections that exist', () => {
+    for (const exercise of EXERCISES) {
+      for (const reference of exercise.references ?? []) {
+        expect(SECTION_SLUGS, `${exercise.id}: неизвестный раздел ${reference.slug}`).toContain(
+          reference.slug,
+        );
+        expect(reference.task.trim().length, `${exercise.id}: ссылка без задания`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('never sends the student away with an empty task', () => {
+    for (const exercise of EXERCISES) {
+      for (const step of exercise.practiceSteps ?? []) {
+        expect(step.trim().length, `${exercise.id}: пустой шаг практики`).toBeGreaterThan(0);
       }
     }
   });
