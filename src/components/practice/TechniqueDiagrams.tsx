@@ -9,8 +9,8 @@ import type { TechniqueDiagramId } from '../../data/practice_module';
  * таппинг. Здесь они нарисованы — так ученик видит, куда именно ставить
  * руку и куда направлено движение.
  *
- * Схемы нарисованы по общепринятым правилам постановки рук: прижим у
- * ладового порожка, точка удара вдоль струны, угол медиатора, опора пальцев
+ * Схемы нарисованы по общепринятым правилам постановки рук: прижим струны
+ * сразу за ладом, точка удара вдоль струны, угол медиатора, опора пальцев
  * на ладах.
  */
 
@@ -213,33 +213,46 @@ const FretPosition = ({ uid }: Props) => (
       Где палец прижимает струну
     </Lbl>
 
-    {/* лады */}
-    <rect x={150} y={54} width="8" height="110" rx="2" fill="rgba(255,255,255,0.4)" />
-    <rect x={250} y={54} width="6" height="110" rx="2" fill={FRET} />
-    <rect x={350} y={54} width="6" height="110" rx="2" fill={FRET} />
+    {/* ладовый порожек и лад, к которому прижимается струна */}
+    <rect x={78} y={54} width="8" height="110" rx="2" fill="rgba(255,255,255,0.4)" />
+    <rect x={342} y={54} width="6" height="110" rx="2" fill={FRET} />
     {/* струны */}
     {[82, 108, 134].map((y) => (
-      <line key={y} x1={40} y1={y} x2={400} y2={y} stroke={STRING} strokeWidth="2" />
+      <line key={y} x1={26} y1={y} x2={424} y2={y} stroke={STRING} strokeWidth="2" />
     ))}
+    {/* место, где струна ложится на лад */}
+    <rect x={342} y={92} width="6" height="32" rx="2" fill={ACCENT} opacity="0.6" />
+    <Lbl x={26} y={70} size={8} color={MUTED}>
+      к колкам
+    </Lbl>
+    <Lbl x={424} y={70} anchor="end" size={8} color={MUTED}>
+      к подставке
+    </Lbl>
 
-    {/* палец у порожка */}
-    <Finger x={166} y={108} color={ACCENT} label="у порожка" labelDy={-18} />
-    <Lbl x={166} y={150} anchor="middle" size={9} color={ACCENT}>
+    {/* палец у лада — струна прижата к металлу */}
+    <Finger x={326} y={108} color={ACCENT} label="у лада" labelDy={-18} />
+    <Lbl x={326} y={150} anchor="middle" size={9} color={ACCENT}>
       чисто, без звона
     </Lbl>
 
     {/* палец в середине лада */}
-    <Finger x={300} y={108} color={AMBER} label="в середине лада" labelDy={-18} />
-    <Lbl x={300} y={150} anchor="middle" size={9} color={AMBER}>
-      мягче, но может звенеть
+    <Finger x={214} y={108} color={AMBER} label="в середине лада" labelDy={-18} />
+    <Lbl x={214} y={150} anchor="middle" size={9} color={AMBER}>
+      мягче, может звенеть
     </Lbl>
 
     {/* рабочая зона */}
-    <line x1={158} y1={178} x2={250} y2={178} stroke={BLUE} strokeWidth="1.5" />
-    <line x1={158} y1={173} x2={158} y2={183} stroke={BLUE} strokeWidth="1.5" />
-    <line x1={250} y1={173} x2={250} y2={183} stroke={BLUE} strokeWidth="1.5" />
-    <Lbl x={204} y={195} anchor="middle" size={9} color={BLUE}>
-      рабочая зона: между ладом и серединой лада
+    <line x1={214} y1={186} x2={342} y2={186} stroke={BLUE} strokeWidth="1.5" />
+    <line x1={214} y1={181} x2={214} y2={191} stroke={BLUE} strokeWidth="1.5" />
+    <line x1={342} y1={181} x2={342} y2={191} stroke={BLUE} strokeWidth="1.5" />
+    <Lbl x={278} y={178} anchor="middle" size={9} color={BLUE}>
+      рабочая зона: между серединой лада и ладом
+    </Lbl>
+    <Lbl x={82} y={202} anchor="middle" size={8} color={MUTED}>
+      ладовый порожек
+    </Lbl>
+    <Lbl x={345} y={202} size={8} color={MUTED}>
+      лад
     </Lbl>
   </>
 );
@@ -251,24 +264,24 @@ const Barre = ({ uid }: Props) => (
       Барр: палец ложится на все струны
     </Lbl>
 
-    <rect x={150} y={54} width="8" height="112" rx="2" fill="rgba(255,255,255,0.4)" />
-    <rect x={290} y={54} width="6" height="112" rx="2" fill={FRET} />
+    <rect x={80} y={54} width="8" height="112" rx="2" fill="rgba(255,255,255,0.4)" />
+    <rect x={300} y={54} width="6" height="112" rx="2" fill={FRET} />
     {[72, 88, 104, 120, 136, 152].map((y) => (
       <line key={y} x1={40} y1={y} x2={400} y2={y} stroke={STRING} strokeWidth="2" />
     ))}
 
-    {/* палец поперёк струн */}
-    <rect x={152} y={62} width="26" height="100" rx="12" fill={ACCENT} opacity="0.32" />
-    <rect x={158} y={62} width="14" height="100" rx="7" fill={ACCENT} opacity="0.85" />
-    <Lbl x={196} y={92} size={10} color={TEXT}>
+    {/* палец поперёк струн, сразу за ладом */}
+    <rect x={272} y={62} width="28" height="100" rx="12" fill={ACCENT} opacity="0.32" />
+    <rect x={278} y={62} width="14" height="100" rx="7" fill={ACCENT} opacity="0.85" />
+    <Lbl x={316} y={96} size={10} color={TEXT}>
       указательный
     </Lbl>
-    <Lbl x={196} y={106} size={10} color={TEXT}>
+    <Lbl x={316} y={110} size={10} color={TEXT}>
       на всех струнах
     </Lbl>
 
     <Lbl x={22} y={186} size={9}>
-      Прижим не «в струну», а на лад: палец стоит у порожка
+      Прижим не «в струну», а на лад: палец стоит сразу за ладом
     </Lbl>
     <Lbl x={22} y={198} size={9}>
       и давит ровно настолько, чтобы струны звучали чисто.
@@ -280,7 +293,7 @@ const Bend = ({ uid }: Props) => (
   <>
     <ArrowDefs uid={uid} />
     <Lbl x={22} y={28} size={11} color={TEXT}>
-      Бенд: тянем струну вверх по грифу
+      Бенд: тянем струну в сторону бриджа
     </Lbl>
 
     <NeckSide y={158} />
@@ -304,7 +317,7 @@ const Bend = ({ uid }: Props) => (
     {/* стрелка бенда */}
     <path d="M 250 112 Q 288 96 296 62" fill="none" stroke={AMBER} strokeWidth="2" markerEnd={`url(#arr-amber-${uid})`} />
     <Lbl x={306} y={70} size={10} color={AMBER}>
-      тянем вверх
+      тянем к бриджу
     </Lbl>
     <Lbl x={306} y={84} size={9}>
       до целой ноты: 7 → 9 (D → E)
@@ -344,7 +357,7 @@ const Vibrato = ({ uid }: Props) => (
     </Lbl>
 
     <Lbl x={22} y={199} size={9}>
-      Вибрато делает палец правой руки у ладового порожка: он отпускает и снова касается струны.
+      Вибрато делает палец правой руки у края грифа: он отпускает и снова касается струны.
     </Lbl>
   </>
 );
@@ -362,13 +375,13 @@ const Hammer = ({ uid }: Props) => (
       <line key={y} x1={40} y1={y} x2={400} y2={y} stroke={STRING} strokeWidth="2.5" />
     ))}
 
-    <circle cx={222} cy={60} r="10" fill={ACCENT} opacity="0.9" />
-    <path d="M 222 74 L 222 100" stroke={ACCENT} strokeWidth="2" markerEnd={`url(#arr-accent-${uid})`} />
-    <circle cx={222} cy={118} r="11" fill={ACCENT} opacity="0.3" />
-    <Lbl x={222} y={150} anchor="middle" size={10} color={TEXT}>
+    <circle cx={262} cy={60} r="10" fill={ACCENT} opacity="0.9" />
+    <path d="M 262 74 L 262 100" stroke={ACCENT} strokeWidth="2" markerEnd={`url(#arr-accent-${uid})`} />
+    <circle cx={262} cy={118} r="11" fill={ACCENT} opacity="0.3" />
+    <Lbl x={262} y={150} anchor="middle" size={10} color={TEXT}>
       палец падает сам
     </Lbl>
-    <Lbl x={222} y={164} anchor="middle" size={9}>
+    <Lbl x={262} y={164} anchor="middle" size={9}>
       медиатор в этот момент не трогает струну
     </Lbl>
 
@@ -385,19 +398,20 @@ const Pull = ({ uid }: Props) => (
       Pull-off: палец срывается со струны
     </Lbl>
 
-    <rect x={150} y={54} width="8" height="110" rx="2" fill="rgba(255,255,255,0.4)" />
-    <rect x={260} y={54} width="6" height="110" rx="2" fill={FRET} />
+    <rect x={90} y={54} width="8" height="110" rx="2" fill="rgba(255,255,255,0.4)" />
+    <rect x={210} y={54} width="6" height="110" rx="2" fill={FRET} />
+    <rect x={330} y={54} width="6" height="110" rx="2" fill={FRET} />
     {[88, 118].map((y) => (
       <line key={y} x1={40} y1={y} x2={400} y2={y} stroke={STRING} strokeWidth="2.5" />
     ))}
 
-    <circle cx={212} cy={118} r="11" fill={ACCENT} opacity="0.9" />
-    <path d="M 206 104 Q 176 84 160 92" fill="none" stroke={AMBER} strokeWidth="2" markerEnd={`url(#arr-amber-${uid})`} />
-    <circle cx={166} cy={118} r="9" fill="none" stroke={ACCENT} strokeWidth="1.5" strokeDasharray="3 3" opacity="0.6" />
-    <Lbl x={212} y={150} anchor="middle" size={10} color={TEXT}>
+    <circle cx={312} cy={118} r="11" fill={ACCENT} opacity="0.9" />
+    <path d="M 306 104 Q 270 82 212 96" fill="none" stroke={AMBER} strokeWidth="2" markerEnd={`url(#arr-amber-${uid})`} />
+    <circle cx={192} cy={118} r="9" fill="none" stroke={ACCENT} strokeWidth="1.5" strokeDasharray="3 3" opacity="0.6" />
+    <Lbl x={300} y={150} anchor="middle" size={10} color={TEXT}>
       срываем вверх
     </Lbl>
-    <Lbl x={212} y={164} anchor="middle" size={9}>
+    <Lbl x={300} y={164} anchor="middle" size={9}>
       к следующему ладу, а не в сторону
     </Lbl>
 
@@ -419,10 +433,10 @@ const Slide = ({ uid }: Props) => (
     <rect x={330} y={54} width="6" height="110" rx="2" fill={FRET} />
     <line x1={40} y1={108} x2={400} y2={108} stroke={STRING} strokeWidth="2.5" />
 
-    <circle cx={160} cy={108} r="11" fill={ACCENT} opacity="0.9" />
-    <path d="M 176 100 L 300 100" stroke={AMBER} strokeWidth="2" markerEnd={`url(#arr-amber-${uid})`} />
+    <circle cx={212} cy={108} r="11" fill={ACCENT} opacity="0.9" />
+    <path d="M 228 100 L 302 100" stroke={AMBER} strokeWidth="2" markerEnd={`url(#arr-amber-${uid})`} />
     <path d="M 306 100 l 10 8 l -10 8 z" fill={AMBER} />
-    <Lbl x={160} y={140} anchor="middle" size={10} color={TEXT}>
+    <Lbl x={212} y={140} anchor="middle" size={10} color={TEXT}>
       палец прижат
     </Lbl>
     <Lbl x={240} y={92} anchor="middle" size={10} color={AMBER}>
@@ -536,28 +550,31 @@ const Harmonic = ({ uid }: Props) => (
       Гармоника: узел струны
     </Lbl>
 
-    <rect x={190} y={54} width="8" height="110" rx="2" fill="rgba(255,255,255,0.4)" />
+    <rect x={90} y={54} width="8" height="110" rx="2" fill="rgba(255,255,255,0.4)" />
     <rect x={300} y={54} width="6" height="110" rx="2" fill={FRET} />
     <line x1={40} y1={108} x2={400} y2={108} stroke={STRING} strokeWidth="2.5" />
 
-    {/* узел */}
-    <path d="M 194 100 L 202 108 L 194 116 L 186 108 Z" fill={ACCENT} />
-    <circle cx={194} cy={108} r="22" fill="none" stroke={ACCENT} strokeWidth="1" opacity="0.4" strokeDasharray="3 3" />
+    {/* узел — ровно на ладу */}
+    <path d="M 300 100 L 308 108 L 300 116 L 292 108 Z" fill={ACCENT} />
+    <circle cx={300} cy={108} r="22" fill="none" stroke={ACCENT} strokeWidth="1" opacity="0.4" strokeDasharray="3 3" />
 
     {/* палец сверху */}
-    <circle cx={194} cy={62} r="10" fill={ACCENT} opacity="0.85" />
-    <path d="M 194 76 L 194 90" stroke={ACCENT} strokeWidth="2" markerEnd={`url(#arr-accent-${uid})`} />
-    <Lbl x={194} y={150} anchor="middle" size={10} color={TEXT}>
+    <circle cx={300} cy={62} r="10" fill={ACCENT} opacity="0.85" />
+    <path d="M 300 76 L 300 90" stroke={ACCENT} strokeWidth="2" markerEnd={`url(#arr-accent-${uid})`} />
+    <Lbl x={300} y={150} anchor="middle" size={10} color={TEXT}>
       касаемся, не прижимая
     </Lbl>
+    <Lbl x={300} y={164} anchor="middle" size={9} color={MUTED}>
+      узел стоит ровно на ладу
+    </Lbl>
 
-    <Lbl x={286} y={92} size={10} color={BLUE}>
+    <Lbl x={118} y={74} size={10} color={BLUE}>
       12-й лад — октава
     </Lbl>
-    <Lbl x={286} y={106} size={10} color={BLUE}>
+    <Lbl x={118} y={88} size={10} color={BLUE}>
       5-й — две октавы
     </Lbl>
-    <Lbl x={286} y={120} size={10} color={BLUE}>
+    <Lbl x={118} y={102} size={10} color={BLUE}>
       7-й — квинта над октавой
     </Lbl>
 
@@ -692,28 +709,28 @@ export const TECHNIQUE_DIAGRAMS: Record<TechniqueDiagramId, TechniqueDiagramDef>
     id: 'fret-position',
     title: 'Прижим струны левой рукой',
     caption:
-      'Палец прижимает струну у ладового порожка — звук чистый. Если палец уходит к середине лада, нота звучит мягче и может звенеть.',
+      'Палец прижимает струну к металлическому ладу — звук чистый. Если палец уходит к середине лада, нота звучит мягче и может звенеть.',
     diagram: FretPosition,
   },
   barre: {
     id: 'barre',
     title: 'Барр: палец на всех струнах',
     caption:
-      'Указательный прижимает все струны сразу за ладовым порожком — так берётся аккорд в любой тональности.',
+      'Указательный прижимает все струны сразу за ладом — так берётся аккорд в любой тональности.',
     diagram: Barre,
   },
   bend: {
     id: 'bend',
     title: 'Бенд',
     caption:
-      'Опорный палец упирается в лад, рабочий тянет струну вверх по грифу — до целой ноты, а не до следующего лада.',
+      'Опорный палец упирается в лад, рабочий тянет струну в сторону бриджа — до целой ноты, а не до следующего лада.',
     diagram: Bend,
   },
   vibrato: {
     id: 'vibrato',
     title: 'Вибрато',
     caption:
-      'Палец правой руки у ладового порожка качает струну вверх-вниз: амплитуда 1–2 мм, 5–7 колебаний в секунду.',
+      'Палец правой руки у края грифа качает струну вверх-вниз: амплитуда 1–2 мм, 5–7 колебаний в секунду.',
     diagram: Vibrato,
   },
   hammer: {

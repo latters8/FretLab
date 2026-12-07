@@ -6,7 +6,7 @@
 export interface FretboardPosition {
   /** Индекс струны: 0 = высокая E, 5 = низкая E. */
   string: number;
-  /** Абсолютный лад (с учётом капо). */
+  /** Абсолютный лад. */
   fret: number;
   /** MIDI-нота, которая звучит в этой позиции. */
   midi: number;

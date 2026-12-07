@@ -34,7 +34,7 @@ export function midiToNoteName(midi: number): string {
 /**
  * Все физически возможные пары «струна + лад» для конкретной MIDI-ноты.
  *
- * Учитывает строй, капо, диапазон ладов и запрет открытых струн.
+ * Учитывает строй, диапазон ладов и запрет открытых струн.
  * Если нота вне диапазона инструмента — возвращается пустой массив
  * (решение о drop/snap принимает вызывающий код).
  */
@@ -66,15 +66,12 @@ function positionsFor(
   resolved: ResolvedFingeringOptions,
 ): FretboardPosition[] {
   const result: FretboardPosition[] = [];
-  const capo = resolved.capoFret;
-  const maxRelative = resolved.maxFret - capo;
 
   resolved.tuning.forEach((openMidi, stringIndex) => {
-    for (let relative = 0; relative <= maxRelative; relative++) {
-      if (relative === 0 && !resolved.allowOpenStrings) continue;
-      if (relative < resolved.minFret - capo) continue;
+    for (let fret = 0; fret <= resolved.maxFret; fret++) {
+      if (fret === 0 && !resolved.allowOpenStrings) continue;
+      if (fret < resolved.minFret) continue;
 
-      const fret = capo + relative;
       const midi = openMidi + fret;
       const candidate: FretboardPosition = { string: stringIndex, fret, midi };
       if (predicate(candidate)) result.push(candidate);

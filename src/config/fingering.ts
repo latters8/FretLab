@@ -35,9 +35,7 @@ export interface FingeringOptions {
   comfortFret?: number;
   /** Разрешено ли брать открытые струны. */
   allowOpenStrings?: boolean;
-  /** Лад капо: сдвигает звучание открытых струн вверх. */
-  capoFret?: number;
-  /** Максимальный абсолютный лад (с учётом капо). */
+  /** Максимальный абсолютный лад. */
   maxFret?: number;
   /** Минимальный абсолютный лад. */
   minFret?: number;
@@ -74,7 +72,6 @@ const DEFAULT_RESOLVED: ResolvedFingeringOptions = {
   preferredPositions: [2, 5, 7, 9],
   comfortFret: 12,
   allowOpenStrings: false,
-  capoFret: 0,
   maxFret: 24,
   minFret: 0,
   allowOctaveShift: false,
