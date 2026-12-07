@@ -14,6 +14,7 @@ import {
   type PracticePlan
 } from '../data/practice_module';
 import ChordDictionaryModal from './tools/ChordDictionaryModal';
+import { TechniqueDiagramView } from './practice/TechniqueDiagrams';
 import { notifyChordSelected } from '../utils/easterEggs';
 
 const PracticeDashboard: React.FC = () => {
@@ -503,6 +504,15 @@ const PracticeDashboard: React.FC = () => {
             <div style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.6', whiteSpace: 'pre-wrap' }}>
               {exercise.technique}
             </div>
+          </div>
+        )}
+
+        {/* 🎨 Схемы приёмов — то, чего не передаёт звук */}
+        {exercise.techniqueDiagrams && exercise.techniqueDiagrams.length > 0 && (
+          <div style={{ marginBottom: '16px' }}>
+            {exercise.techniqueDiagrams.map((diagramId) => (
+              <TechniqueDiagramView key={diagramId} id={diagramId} />
+            ))}
           </div>
         )}
 
