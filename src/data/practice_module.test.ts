@@ -7,6 +7,7 @@ import {
   type PracticePlan,
   type UserProgress,
 } from './practice_module';
+import { BOOK_LEVELS, BOOK_ROUTE, BOOK_TITLES } from './book_route';
 
 const LEVELS = ['beginner', 'intermediate', 'advanced', 'pro'];
 
@@ -29,6 +30,7 @@ const SECTION_SLUGS = [
 const GUIDED_LESSONS = [
   'tuning_setup',
   'pick_grip',
+  'left_hand_setup',
   'chord_progression',
   'chord_inversions',
   'double_stops',
@@ -42,6 +44,17 @@ const GUIDED_LESSONS = [
   'first_riff',
   'play_along',
   'interval_ear_training',
+  'major_pentatonic',
+  'pentatonic_patterns',
+  'arpeggios',
+  'modes',
+  'eight_finger_tapping',
+  'pick_and_fingers',
+  'extending_fretboard',
+  'extended_scales',
+  'emulating_instruments',
+  'wrong_notes',
+  'final_phrase',
 ];
 
 describe('practice levels', () => {
@@ -82,15 +95,15 @@ describe('practice levels', () => {
     }
   });
 
-  it('gives every level ten lessons', () => {
+  it('gives every level thirteen lessons', () => {
     for (const plan of PRACTICE_PLANS) {
-      expect(plan.exercises.length, `уровень ${plan.level}`).toBe(10);
+      expect(plan.exercises.length, `уровень ${plan.level}`).toBe(13);
     }
   });
 
-  it('builds a course of forty lessons', () => {
-    expect(EXERCISES.length).toBe(40);
-    expect(PRACTICE_PLANS.flatMap((plan) => plan.exercises).length).toBe(40);
+  it('builds a course of fifty-two lessons', () => {
+    expect(EXERCISES.length).toBe(52);
+    expect(PRACTICE_PLANS.flatMap((plan) => plan.exercises).length).toBe(52);
   });
 
   it('numbers the lessons from 1 to 40 without repeats', () => {
@@ -136,7 +149,7 @@ describe('practice levels', () => {
         return match ? Number(match[1]) : NaN;
       }),
     );
-    expect(numbers).toEqual(Array.from({ length: 40 }, (_, index) => index + 1));
+    expect(numbers).toEqual(Array.from({ length: 52 }, (_, index) => index + 1));
   });
 
   it('puts a same-level prerequisite before the exercise that needs it', () => {
@@ -214,6 +227,10 @@ describe('lesson tabs and real playing', () => {
 
   const A_MINOR_PENTATONIC = ['A', 'C', 'D', 'E', 'G'];
   const A_MINOR_BLUES = ['A', 'C', 'D', 'D#', 'E', 'G'];
+  const A_MAJOR_PENTATONIC = ['A', 'B', 'C#', 'E', 'F#'];
+  const G_DORIAN = ['G', 'A', 'A#', 'C', 'D', 'E', 'F'];
+  const G_MAJOR = ['G', 'B', 'D'];
+  const G_BEBOP = ['G', 'A', 'B', 'C', 'D', 'E', 'F#'];
 
   // Уроки, в которых табулатура — это гамма: ноты вне тоники здесь ошибка.
   const SCALE_LESSONS: Record<string, string[]> = {
@@ -226,6 +243,15 @@ describe('lesson tabs and real playing', () => {
     tapping: A_MINOR_PENTATONIC,
     fingerstyle_technique: A_MINOR_PENTATONIC,
     blues_scale: A_MINOR_BLUES,
+    left_hand_setup: A_MINOR_PENTATONIC,
+    pentatonic_patterns: A_MINOR_PENTATONIC,
+    extending_fretboard: A_MINOR_PENTATONIC,
+    pick_and_fingers: A_MINOR_PENTATONIC,
+    final_phrase: A_MINOR_PENTATONIC,
+    major_pentatonic: A_MAJOR_PENTATONIC,
+    modes: G_DORIAN,
+    arpeggios: G_MAJOR,
+    extended_scales: G_BEBOP,
   };
 
   // Лады, где струна делится на узлы и звучит гармоника.
@@ -334,7 +360,7 @@ describe('getNextExercise', () => {
     const progress = getUserProgress();
     const advanced = PRACTICE_PLANS.find((p) => p.level === 'advanced') as PracticePlan;
     const first = getNextExercise(progress, advanced);
-    expect(first?.id).toBe('bend_vibrato');
+    expect(first?.id).toBe('alternate_pick');
   });
 
   it('keeps the order inside a level', () => {
@@ -374,6 +400,77 @@ describe('getNextExercise', () => {
       }
       expect(offered, `уровень ${plan.level}`).toEqual(plan.exercises.map((e) => e.id));
       expect(getNextExercise({ ...getUserProgress(), completedExercises: completed }, plan)).toBeNull();
+    }
+  });
+});
+
+describe('book route', () => {
+  it('points every lesson at a chapter of the books', () => {
+    for (const exercise of EXERCISES) {
+      expect(exercise.bookRef, `${exercise.id}: нет ссылки на книгу`).toBeDefined();
+      const ref = exercise.bookRef!;
+      expect(ref.chapter.trim().length, `${exercise.id}: пустая глава`).toBeGreaterThan(5);
+      expect(BOOK_TITLES[ref.book], `${exercise.id}: неизвестная книга ${ref.book}`).toBeTruthy();
+    }
+  });
+
+  it('keeps the route and the plans in the same order', () => {
+    const routeIds = BOOK_LEVELS.flatMap((level) => level.steps.map((step) => step.id));
+    expect(routeIds).toEqual(PRACTICE_PLANS.flatMap((plan) => plan.exercises.map((e) => e.id)));
+    expect(new Set(routeIds).size, 'урок повторяется в маршруте').toBe(routeIds.length);
+  });
+
+  it('gives every route step a book reference and a real lesson', () => {
+    for (const level of BOOK_LEVELS) {
+      for (const step of level.steps) {
+        expect(BOOK_ROUTE[step.id], `нет ссылки для ${step.id}`).toBeDefined();
+        expect(
+          EXERCISES.some((exercise) => exercise.id === step.id),
+          `в маршруте есть несуществующий урок ${step.id}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('covers every lesson of the course with the route', () => {
+    const routeIds = new Set(BOOK_LEVELS.flatMap((level) => level.steps.map((step) => step.id)));
+    for (const exercise of EXERCISES) {
+      expect(routeIds.has(exercise.id), `урок ${exercise.id} не попал в маршрут`).toBe(true);
+    }
+  });
+
+  it('walks the chapters of each book in order inside a level', () => {
+    for (const level of BOOK_LEVELS) {
+      let currentBook = '';
+      let previousChapter = 0;
+      for (const step of level.steps) {
+        const ref = BOOK_ROUTE[step.id];
+        const match = ref.chapter.match(/Глава (\d+)/);
+        if (!match) continue;
+        if (ref.book !== currentBook) {
+          currentBook = ref.book;
+          previousChapter = 0;
+        }
+        const chapter = Number(match[1]);
+        expect(
+          previousChapter,
+          `уровень ${level.level}: глава ${chapter} идёт после главы ${previousChapter}`,
+        ).toBeLessThanOrEqual(chapter);
+        previousChapter = chapter;
+      }
+    }
+  });
+
+  it('names the book and the theme of every level', () => {
+    expect(BOOK_LEVELS.map((level) => level.level)).toEqual([
+      'beginner',
+      'intermediate',
+      'advanced',
+      'pro',
+    ]);
+    for (const level of BOOK_LEVELS) {
+      expect(BOOK_TITLES[level.book], `уровень ${level.level}: неизвестная книга`).toBeTruthy();
+      expect(level.theme.trim().length).toBeGreaterThan(3);
     }
   });
 });

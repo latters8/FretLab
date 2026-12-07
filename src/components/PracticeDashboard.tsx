@@ -15,10 +15,16 @@ import {
 } from '../data/practice_module';
 import ChordDictionaryModal from './tools/ChordDictionaryModal';
 import { TechniqueDiagramView } from './practice/TechniqueDiagrams';
+import { BOOK_TITLES } from '../data/book_route';
 import { notifyChordSelected } from '../utils/easterEggs';
 
-const PracticeDashboard: React.FC = () => {
-  const { getScaleNotes, bpm } = useMusic(); // 🔥 Убраны keyNote, mode, timeSignature
+/**
+ * Метки пальцев правой руки в табулатуре:
+ * p — большой, i — указательный, m — средний, a — безымянный.
+ */
+const FINGER_MARKS = ['p', 'i', 'm', 'a'];
+
+const PracticeDashboard: React.FC = () => {  const { getScaleNotes, bpm } = useMusic(); // 🔥 Убраны keyNote, mode, timeSignature
   const [userProgress, setUserProgress] = useState<UserProgress>(() => {
     const saved = localStorage.getItem('fretlab_practice_progress');
     return saved ? JSON.parse(saved) : getUserProgress();
@@ -100,6 +106,23 @@ const PracticeDashboard: React.FC = () => {
         };
         const noteDuration = quarterDuration * (durationMap[note.duration] || 0.5);
         const actualDuration = noteDuration * 0.9;
+
+        // Глухой удар (X): короткий приглушённый звук без высоты — как удар по струне.
+        if (note.technique === 'dead') {
+          const thunk = ctx.createOscillator();
+          const thunkGain = ctx.createGain();
+          thunk.type = 'sine';
+          thunk.frequency.setValueAtTime(110, startTime);
+          thunkGain.gain.setValueAtTime(0, startTime);
+          thunkGain.gain.linearRampToValueAtTime(0.28, startTime + 0.005);
+          thunkGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.12);
+          thunk.connect(thunkGain);
+          thunkGain.connect(ctx.destination);
+          thunk.start(startTime);
+          thunk.stop(startTime + 0.14);
+          startTime += actualDuration;
+          return;
+        }
         
         const osc = ctx.createOscillator();
         const gainNode = ctx.createGain();
@@ -349,17 +372,17 @@ const PracticeDashboard: React.FC = () => {
                 <rect x={x - 10} y={y - 10} width="20" height="20" fill="#111216" rx="3" />
                 
                 {/* Цифра лада */}
-                <text 
-                  x={x} y={y + 4} 
-                  fill={note.technique === 'bend' || note.technique === 'vibrato' || note.technique === 'harmonic' || note.technique === 'harmonic-touch' ? 'var(--accent)' : 'var(--text-primary)'} 
-                  fontSize="13" 
-                  fontWeight={note.technique === 'bend' ? 900 : 700} 
-                  fontFamily="monospace" 
+                <text
+                  x={x} y={y + 4}
+                  fill={note.technique === 'bend' || note.technique === 'vibrato' || note.technique === 'harmonic' || note.technique === 'harmonic-touch' ? 'var(--accent)' : 'var(--text-primary)'}
+                  fontSize="13"
+                  fontWeight={note.technique === 'bend' ? 900 : 700}
+                  fontFamily="monospace"
                   textAnchor="middle"
                 >
-                  {note.fret}
+                  {note.technique === 'dead' ? 'X' : note.fret}
                 </text>
-                
+
                 {/* Индикатор техники */}
                 {note.technique === 'hammer' && (
                   <text x={x} y={y - 16} fill="var(--accent)" fontSize="9" fontWeight="800" textAnchor="middle">H</text>
@@ -378,6 +401,11 @@ const PracticeDashboard: React.FC = () => {
                 )}
                 {(note.technique === 'harmonic' || note.technique === 'harmonic-touch') && (
                   <text x={x} y={y - 16} fill="var(--accent)" fontSize="11" fontWeight="800" textAnchor="middle">◇</text>
+                )}
+                {FINGER_MARKS.includes(note.technique ?? '') && (
+                  <text x={x} y={y - 16} fill="var(--accent-blue)" fontSize="10" fontWeight="800" textAnchor="middle">
+                    {note.technique}
+                  </text>
                 )}
               </g>
             );
@@ -469,6 +497,28 @@ const PracticeDashboard: React.FC = () => {
             </div>
             <div style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.6', whiteSpace: 'pre-wrap' }}>
               {exercise.theory}
+            </div>
+          </div>
+        )}
+
+        {/* 📖 Где это в книге */}
+        {exercise.bookRef && (
+          <div style={{
+            background: 'var(--bg-primary)',
+            padding: '16px 20px',
+            borderRadius: '8px',
+            border: '1px solid var(--border-color)'
+          }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '4px' }}>
+              📖 Где это в книге
+            </div>
+            <div style={{ fontSize: '14px', color: 'var(--text-primary)', fontWeight: '700', marginBottom: '4px' }}>
+              {BOOK_TITLES[exercise.bookRef.book]}
+            </div>
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
+              {exercise.bookRef.chapter}
+              {exercise.bookRef.examples && ` · ${exercise.bookRef.examples}`}
+              {exercise.bookRef.pages && ` · ${exercise.bookRef.pages}`}
             </div>
           </div>
         )}
