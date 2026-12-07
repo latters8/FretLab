@@ -7,7 +7,7 @@ import {
   type PracticePlan,
   type UserProgress,
 } from './practice_module';
-import { BOOK_LEVELS, BOOK_ROUTE, BOOK_TITLES } from './book_route';
+import { CURRICULUM_LEVELS } from './curriculum';
 
 const LEVELS = ['beginner', 'intermediate', 'advanced', 'pro'];
 
@@ -404,26 +404,16 @@ describe('getNextExercise', () => {
   });
 });
 
-describe('book route', () => {
-  it('points every lesson at a chapter of the books', () => {
-    for (const exercise of EXERCISES) {
-      expect(exercise.bookRef, `${exercise.id}: нет ссылки на книгу`).toBeDefined();
-      const ref = exercise.bookRef!;
-      expect(ref.chapter.trim().length, `${exercise.id}: пустая глава`).toBeGreaterThan(5);
-      expect(BOOK_TITLES[ref.book], `${exercise.id}: неизвестная книга ${ref.book}`).toBeTruthy();
-    }
-  });
-
+describe('curriculum structure', () => {
   it('keeps the route and the plans in the same order', () => {
-    const routeIds = BOOK_LEVELS.flatMap((level) => level.steps.map((step) => step.id));
+    const routeIds = CURRICULUM_LEVELS.flatMap((level) => level.steps.map((step) => step.id));
     expect(routeIds).toEqual(PRACTICE_PLANS.flatMap((plan) => plan.exercises.map((e) => e.id)));
     expect(new Set(routeIds).size, 'урок повторяется в маршруте').toBe(routeIds.length);
   });
 
-  it('gives every route step a book reference and a real lesson', () => {
-    for (const level of BOOK_LEVELS) {
+  it('gives every route step a real lesson', () => {
+    for (const level of CURRICULUM_LEVELS) {
       for (const step of level.steps) {
-        expect(BOOK_ROUTE[step.id], `нет ссылки для ${step.id}`).toBeDefined();
         expect(
           EXERCISES.some((exercise) => exercise.id === step.id),
           `в маршруте есть несуществующий урок ${step.id}`,
@@ -433,44 +423,47 @@ describe('book route', () => {
   });
 
   it('covers every lesson of the course with the route', () => {
-    const routeIds = new Set(BOOK_LEVELS.flatMap((level) => level.steps.map((step) => step.id)));
+    const routeIds = new Set(CURRICULUM_LEVELS.flatMap((level) => level.steps.map((step) => step.id)));
     for (const exercise of EXERCISES) {
       expect(routeIds.has(exercise.id), `урок ${exercise.id} не попал в маршрут`).toBe(true);
     }
   });
 
-  it('walks the chapters of each book in order inside a level', () => {
-    for (const level of BOOK_LEVELS) {
-      let currentBook = '';
-      let previousChapter = 0;
-      for (const step of level.steps) {
-        const ref = BOOK_ROUTE[step.id];
-        const match = ref.chapter.match(/Глава (\d+)/);
-        if (!match) continue;
-        if (ref.book !== currentBook) {
-          currentBook = ref.book;
-          previousChapter = 0;
-        }
-        const chapter = Number(match[1]);
-        expect(
-          previousChapter,
-          `уровень ${level.level}: глава ${chapter} идёт после главы ${previousChapter}`,
-        ).toBeLessThanOrEqual(chapter);
-        previousChapter = chapter;
-      }
-    }
-  });
-
-  it('names the book and the theme of every level', () => {
-    expect(BOOK_LEVELS.map((level) => level.level)).toEqual([
+  it('keeps the four levels in order and names the theme of each', () => {
+    expect(CURRICULUM_LEVELS.map((level) => level.level)).toEqual([
       'beginner',
       'intermediate',
       'advanced',
       'pro',
     ]);
-    for (const level of BOOK_LEVELS) {
-      expect(BOOK_TITLES[level.book], `уровень ${level.level}: неизвестная книга`).toBeTruthy();
+    for (const level of CURRICULUM_LEVELS) {
       expect(level.theme.trim().length).toBeGreaterThan(3);
+      expect(level.steps.length, `уровень ${level.level}: не 13 уроков`).toBe(13);
+    }
+  });
+
+  it('never mentions books in the lesson texts', () => {
+    const forbidden = /книг\w*|Creative Guitar|Govan|Забуруев|Gambale|ROUND \d|глава \d|пример \d|демо \d/i;
+    for (const exercise of EXERCISES) {
+      const texts: string[] = [
+        exercise.title,
+        exercise.description,
+        exercise.goal,
+        exercise.theory ?? '',
+        exercise.fingerPosition ?? '',
+        exercise.technique ?? '',
+        exercise.whereUsed ?? '',
+        exercise.audioExample ?? '',
+        ...(exercise.tips ?? []),
+        ...(exercise.practiceSteps ?? []),
+        ...(exercise.drills ?? []).flatMap((drill) => [drill.title, drill.task]),
+        ...(exercise.listening ?? []),
+        ...(exercise.selfCheck ?? []),
+        ...(exercise.references ?? []).flatMap((reference) => [reference.title, reference.task]),
+      ];
+      for (const text of texts) {
+        expect(forbidden.test(text), `${exercise.id}: упоминание источника — «${text}»`).toBe(false);
+      }
     }
   });
 });

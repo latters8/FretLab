@@ -15,7 +15,6 @@ import {
 } from '../data/practice_module';
 import ChordDictionaryModal from './tools/ChordDictionaryModal';
 import { TechniqueDiagramView } from './practice/TechniqueDiagrams';
-import { BOOK_TITLES } from '../data/book_route';
 import { notifyChordSelected } from '../utils/easterEggs';
 
 /**
@@ -497,28 +496,6 @@ const PracticeDashboard: React.FC = () => {  const { getScaleNotes, bpm } = useM
             </div>
             <div style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.6', whiteSpace: 'pre-wrap' }}>
               {exercise.theory}
-            </div>
-          </div>
-        )}
-
-        {/* 📖 Где это в книге */}
-        {exercise.bookRef && (
-          <div style={{
-            background: 'var(--bg-primary)',
-            padding: '16px 20px',
-            borderRadius: '8px',
-            border: '1px solid var(--border-color)'
-          }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '4px' }}>
-              📖 Где это в книге
-            </div>
-            <div style={{ fontSize: '14px', color: 'var(--text-primary)', fontWeight: '700', marginBottom: '4px' }}>
-              {BOOK_TITLES[exercise.bookRef.book]}
-            </div>
-            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
-              {exercise.bookRef.chapter}
-              {exercise.bookRef.examples && ` · ${exercise.bookRef.examples}`}
-              {exercise.bookRef.pages && ` · ${exercise.bookRef.pages}`}
             </div>
           </div>
         )}
