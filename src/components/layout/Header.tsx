@@ -5,6 +5,7 @@ import type React from 'react';
 import { isMusicMode, MUSIC_MODES, useMusic } from '../../context/MusicContext';
 import { useTranslation } from '../../context/LocaleContext';
 import AISearchBar from '../ai/AISearchBar';
+import BrandMark from '../brand/BrandMark';
 
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -27,7 +28,7 @@ const Header: React.FC<HeaderProps> = ({ onAIAction }) => {
 
       <div className="header-brand">
         <div className="header-logo" aria-label="FretLab">
-          <span className="header-logo__mark" aria-hidden="true">F</span>
+          <BrandMark className="header-logo__mark" />
           <span>FRET<span className="header-logo__lab">LAB</span></span>
         </div>
         <select

@@ -20,6 +20,11 @@
   --text-on-accent: #182015;
   --radius: 12px;
 
+  /* --- Знак FretLab (полосы эквалайзера) --- */
+  --brand-bright: #dfffa8;
+  --brand-deep: #5c8a2b;
+  --brand-highlight: #f8ffec;
+
   /* --- Spacing scale (4px base) --- */
   --space-1: 4px;
   --space-2: 8px;
@@ -122,6 +127,7 @@ body[data-theme="nebula"] {
   --text-primary: #eef4f7; --text-secondary: #b6c8d0; --text-muted: #8299a5; --border-color: #30414c;
   --accent: #64c8c0; --accent-blue: #7bb6dc; --text-on-accent: #102323; --color-accent-hover: #83d8d1; --color-accent-focus: rgba(100, 200, 192, 0.48);
   --color-accent-soft: rgba(100, 200, 192, 0.12); --color-accent-softer: rgba(100, 200, 192, 0.06); --color-accent-border: rgba(100, 200, 192, 0.24);
+  --brand-bright: #b8f0ea; --brand-deep: #2c6f6a; --brand-highlight: #e6fffb;
   --color-surface-1: rgba(255, 255, 255, 0.025); --color-surface-2: rgba(255, 255, 255, 0.04); --color-surface-3: rgba(255, 255, 255, 0.06); --color-surface-4: rgba(255, 255, 255, 0.08); --color-surface-hover: rgba(255, 255, 255, 0.04);
 }
 
@@ -131,6 +137,7 @@ body[data-theme="titanium"] {
   --text-primary: #f4f3ef; --text-secondary: #c7c7bd; --text-muted: #92958d; --border-color: #3b4140;
   --accent: #d8b15f; --accent-blue: #bf8754; --text-on-accent: #211a0d; --color-accent-hover: #e6c77e; --color-accent-focus: rgba(216, 177, 95, 0.48);
   --color-accent-soft: rgba(216, 177, 95, 0.12); --color-accent-softer: rgba(216, 177, 95, 0.06); --color-accent-border: rgba(216, 177, 95, 0.24);
+  --brand-bright: #f2d99b; --brand-deep: #7a5a1f; --brand-highlight: #fff8e6;
   --color-surface-1: rgba(255, 255, 255, 0.025); --color-surface-2: rgba(255, 255, 255, 0.04); --color-surface-3: rgba(255, 255, 255, 0.06); --color-surface-4: rgba(255, 255, 255, 0.08); --color-surface-hover: rgba(255, 255, 255, 0.04);
 }
 
@@ -140,6 +147,7 @@ body[data-theme="crimson"] {
   --text-primary: #252224; --text-secondary: #615a5c; --text-muted: #81787b; --border-color: #d9d2d0;
   --accent: #b84d56; --accent-blue: #5d88a8; --text-on-accent: #ffffff; --color-accent-hover: #a84049; --color-accent-focus: rgba(184, 77, 86, 0.38);
   --color-accent-soft: rgba(184, 77, 86, 0.10); --color-accent-softer: rgba(184, 77, 86, 0.05); --color-accent-border: rgba(184, 77, 86, 0.22);
+  --brand-bright: #ef9aa1; --brand-deep: #6e2b31; --brand-highlight: #fff0f1;
   --color-surface-1: rgba(37, 34, 36, 0.025); --color-surface-2: rgba(37, 34, 36, 0.04); --color-surface-3: rgba(37, 34, 36, 0.06); --color-surface-4: rgba(37, 34, 36, 0.08); --color-surface-hover: rgba(37, 34, 36, 0.045);
   --shadow-sm: 0 2px 6px rgba(37, 34, 36, 0.10);
   --shadow-md: 0 8px 24px rgba(37, 34, 36, 0.12);
