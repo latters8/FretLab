@@ -19,6 +19,7 @@ import { getScaleById } from '../../data/scales';
 import { parseChord } from '../../engines/TargetNoteEngine';
 import { Button } from '../ui/Button';
 import PhraseFretboard from './PhraseFretboard';
+import { startPhrasePlayback, type PhrasePlayback } from './phrasePlayback';
 import {
   PRACTICE_TEMPO_RANGE,
   normalizeNumberInput,
@@ -107,7 +108,8 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   const [isLegendLoading, setIsLegendLoading] = useState(false);
   const [legendRetry, setLegendRetry] = useState(0);
   const [activeNoteIndex, setActiveNoteIndex] = useState(-1);
-  const phraseTimers = useRef<number[]>([]);
+  /** Текущая играющая фраза: её можно прервать. */
+  const playbackRef = useRef<PhrasePlayback | null>(null);
   const answerRecordingRef = useRef(false);
   const wasRecordingRef = useRef(false);
   const legendAutoRetryRef = useRef(false);
@@ -211,9 +213,19 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
     if (legendRetryTimerRef.current !== null) window.clearTimeout(legendRetryTimerRef.current);
   }, []);
 
+  // Прервать фразу: снять ноты, которые уже звучат или запланированы,
+  // погасить подсветку на грифе и вернуть кнопку в состояние «Слушать».
+  const stopPhrasePlayback = useCallback(() => {
+    playbackRef.current?.stop();
+    playbackRef.current = null;
+    setPhrasePlaying(false);
+    setActiveNoteIndex(-1);
+  }, []);
+
   // Фразы Legend Licks живут своей жизнью: их ритм не меняется при смене
   // аккорда, а транспозиция подстраивается под гармонию.
   const pickLegendPhrase = useCallback(() => {
+    stopPhrasePlayback();
     if (legendLicks.length === 0) return;
     const lick = pickLegendLick(legendLicks, legendGuitarist);
     if (!lick) return;
@@ -222,7 +234,7 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
     setPhrase(legendLickToMelodyNotes(lick.notes, lickBeats(lick), shift));
     setLegendLickTitle(lick.title);
     setAnswerResult('');
-  }, [legendLicks, legendGuitarist, followChord, transposeSemitones, parsedChord]);
+  }, [legendLicks, legendGuitarist, followChord, transposeSemitones, parsedChord, stopPhrasePlayback]);
 
   useEffect(() => {
     if (materialSource === 'legend' && legendLicks.length > 0) {
@@ -284,41 +296,37 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   }, [detectedNotes, isRecording, isRu, microphoneError, phrase, practiceBpm]);
 
   useEffect(() => () => {
-    phraseTimers.current.forEach(window.clearTimeout);
+    playbackRef.current?.stop();
+    playbackRef.current = null;
     audioManager.stopBackingTrack();
     if (answerRecordingRef.current) stopRecording();
   }, [stopRecording]);
 
   const regeneratePhrase = useCallback(() => {
+    stopPhrasePlayback();
     if (materialSource === 'legend') {
       pickLegendPhrase();
       return;
     }
     setPhrase(generateEchoPhrase(activeChord, scaleId, level, `${Date.now()}-${Math.random()}`, targetPosition));
     setAnswerResult('');
-  }, [activeChord, level, scaleId, targetPosition, materialSource, pickLegendPhrase]);
+  }, [activeChord, level, scaleId, targetPosition, materialSource, pickLegendPhrase, stopPhrasePlayback]);
 
   const handlePlayPhrase = async () => {
-    phraseTimers.current.forEach(window.clearTimeout);
-    phraseTimers.current = [];
-    setActiveNoteIndex(-1);
+    // Прежняя фраза должна умолкнуть, даже если её не остановили вручную.
+    stopPhrasePlayback();
     try {
       await audioManager.init();
-      setPhrasePlaying(true);
-      let elapsedBeats = 0;
-      phrase.forEach((note, index) => {
-        if (!note.isRest) {
-          const time = Tone.now() + 0.05 + elapsedBeats * 60 / practiceBpm;
-          audioManager.playGuitarNote(note.pitch, `${note.durationBeats * 60 / practiceBpm}s`, time, 0.75);
-          // Подсветка ноты на грифе идёт вместе со звуком.
-          const delay = Math.max(0, (time - Tone.now()) * 1000);
-          phraseTimers.current.push(window.setTimeout(() => setActiveNoteIndex(index), delay));
-        }
-        elapsedBeats += note.durationBeats;
+      playbackRef.current = startPhrasePlayback(phrase, practiceBpm, {
+        now: () => Tone.now(),
+        playNote: (pitch, duration, time) => audioManager.playPhraseNote(pitch, duration, time, 0.75),
+        highlightNote: index => setActiveNoteIndex(index),
+        releaseNotes: pitches => audioManager.stopPhraseNotes(pitches),
+        onFinish: () => setPhrasePlaying(false),
+        schedule: (callback, delayMs) => window.setTimeout(callback, delayMs),
+        cancel: handle => window.clearTimeout(handle),
       });
-      const totalMs = elapsedBeats * 60 / practiceBpm * 1000;
-      phraseTimers.current.push(window.setTimeout(() => setPhrasePlaying(false), totalMs + 100));
-      phraseTimers.current.push(window.setTimeout(() => setActiveNoteIndex(-1), totalMs + 150));
+      setPhrasePlaying(true);
     } catch (error) {
       setAnswerResult(error instanceof Error ? error.message : String(error));
       setPhrasePlaying(false);
@@ -332,6 +340,8 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
       stopRecording();
       return;
     }
+    // Эталонная фраза не должна попасть в запись ответа.
+    stopPhrasePlayback();
     answerRecordingRef.current = true;
     wasRecordingRef.current = false;
     setRecordingAnswer(true);
@@ -611,8 +621,12 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
                 ? isRu ? '↻ Другая фраза' : '↻ Another phrase'
                 : isRu ? '↻ Новая фраза' : '↻ New phrase'}
             </Button>
-            <Button variant="secondary" size="md" onClick={handlePlayPhrase} disabled={phrasePlaying}>
-              {phrasePlaying ? (isRu ? 'Играет…' : 'Playing…') : (isRu ? '▶ Слушать' : '▶ Hear phrase')}
+            <Button
+              variant={phrasePlaying ? 'danger' : 'secondary'}
+              size="md"
+              onClick={phrasePlaying ? stopPhrasePlayback : handlePlayPhrase}
+            >
+              {phrasePlaying ? (isRu ? '■ Стоп' : '■ Stop') : (isRu ? '▶ Слушать' : '▶ Hear phrase')}
             </Button>
             <Button
               variant={isRecording ? 'danger' : 'secondary'}

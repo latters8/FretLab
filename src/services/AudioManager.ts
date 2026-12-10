@@ -366,6 +366,74 @@ class AudioManager {
   }
 
   /**
+   * Голоса фразы: у каждой ноты свой, чтобы её можно было снять.
+   *
+   * Общий синтезатор так не умеет: у него один голос на все ноты, и
+   * запланированную ноту нельзя отменить — она всё равно зазвучит.
+   */
+  private phraseVoices: Array<{ voice: Tone.Synth; startTime: number; endTime: number }> = [];
+
+  /**
+   * Нота фразы.
+   *
+   * Играет тем же инструментом, что и остальная гитара, но голос у неё
+   * свой: ноту можно снять до того, как она зазвучала.
+   */
+  public playPhraseNote(pitch: string, durationSeconds: number, time: number, velocity: number = 0.75): void {
+    if (this.guitarSampler?.loaded) {
+      this.guitarSampler.triggerAttackRelease(pitch, `${durationSeconds}s`, time, velocity);
+      return;
+    }
+
+    this.prunePhraseVoices();
+    const voice = new Tone.Synth({
+      oscillator: { type: 'square' as any },
+      envelope: { attack: 0.01, decay: 0.2, sustain: 0.2, release: 1 },
+    } as any).connect(this.channels.guitar);
+    voice.triggerAttackRelease(pitch, `${durationSeconds}s`, time, velocity);
+    this.phraseVoices.push({ voice, startTime: time, endTime: time + durationSeconds + 1.2 });
+  }
+
+  /**
+   * Снять ноты фразы: и те, что уже звучат, и те, что запланированы
+   * на будущее.
+   *
+   * Важно снимать только ноты фразы: весь гитарный канал трогать нельзя —
+   * там же играет аккордовая подложка и ноты, выбранные на грифе.
+   */
+  public stopPhraseNotes(pitches: string[], time?: Tone.Unit.Time): void {
+    const t = time !== undefined ? Tone.Time(time).toSeconds() : Tone.now();
+    try { this.guitarSampler?.triggerRelease(pitches, t); } catch { /* сэмплер мог не загрузиться */ }
+    const voices = this.phraseVoices.splice(0);
+    voices.forEach(({ voice, startTime }) => {
+      try {
+        if (startTime <= t) {
+          // Нота уже звучит — гасим её мягко.
+          voice.triggerRelease(t);
+          voice.oscillator.stop(t + 0.12);
+        } else {
+          // Нота ещё не началась — отменяем её совсем.
+          voice.oscillator.stop(t);
+        }
+      } catch { /* голос мог не успеть начать */ }
+    });
+  }
+
+  /** Убрать голоса фразы, которые уже отзвучали. */
+  private prunePhraseVoices(): void {
+    const now = Tone.now();
+    const alive: typeof this.phraseVoices = [];
+    this.phraseVoices.forEach(entry => {
+      if (entry.endTime > now) {
+        alive.push(entry);
+        return;
+      }
+      try { entry.voice.dispose(); } catch { /* голос уже освобождён */ }
+    });
+    this.phraseVoices = alive;
+  }
+
+  /**
    * Проигрывание ноты солиста.
    *
    * Приёмов (бенд, слайд, вибрато, хаммер-он) здесь нет: семпл гитары их
