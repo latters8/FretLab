@@ -92,7 +92,7 @@ const PhraseFretboard: React.FC<PhraseFretboardProps> = ({ notes, activeIndex = 
     <div className="phrase-fretboard" aria-label="Фраза на грифе">
       <div className="phrase-fretboard__ruler" aria-hidden="true">
         <span className="phrase-fretboard__string" />
-        <div className="phrase-fretboard__cells">
+        <div className="phrase-fretboard__lane">
           {frets.map(fret => (
             <span key={fret} className="phrase-fretboard__fret">{fret}</span>
           ))}
@@ -104,7 +104,9 @@ const PhraseFretboard: React.FC<PhraseFretboardProps> = ({ notes, activeIndex = 
         return (
           <div className="phrase-fretboard__row" key={label}>
             <span className="phrase-fretboard__string" aria-hidden="true">{label}</span>
-            <div className="phrase-fretboard__cells">
+            <div className="phrase-fretboard__lane">
+              {/* Струна — сплошная линия через всю шейку, как на настоящем грифе */}
+              <span className="phrase-fretboard__wire" aria-hidden="true" />
               {frets.map(fret => {
                 const dot = dots.get(phrasePositionKey(stringIndex, fret));
                 const isActive = dot !== undefined && activeKey === phrasePositionKey(stringIndex, fret);
@@ -112,9 +114,8 @@ const PhraseFretboard: React.FC<PhraseFretboardProps> = ({ notes, activeIndex = 
                   <span
                     key={fret}
                     className={[
-                      'phrase-fretboard__cell',
-                      dot ? 'phrase-fretboard__cell--used' : '',
-                      isActive ? 'phrase-fretboard__cell--active' : '',
+                      'phrase-fretboard__fret',
+                      isActive ? 'phrase-fretboard__fret--active' : '',
                     ].filter(Boolean).join(' ')}
                     title={dot ? `${dot.pitchClass} · лад ${fret}` : undefined}
                   >

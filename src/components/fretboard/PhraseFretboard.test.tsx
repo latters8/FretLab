@@ -55,7 +55,7 @@ describe('phrase fretboard', () => {
     );
     expect(markup).toContain('>A<');
     expect(markup).toContain('>E<');
-    expect(markup).toContain('phrase-fretboard__cell--active');
+    expect(markup).toContain('phrase-fretboard__fret--active');
   });
 
   it('renders nothing for an empty phrase', () => {
