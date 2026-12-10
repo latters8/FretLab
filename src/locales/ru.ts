@@ -47,6 +47,11 @@ nav: {
     switchToEn: 'Switch to English',
     switchToRu: 'Переключить на русский',
   },
+  soundScheme: {
+    label: 'Звуковая схема',
+    scheme1: 'Звуковая схема №1',
+    scheme2: 'Звуковая схема №2',
+  },
   player: {
     title: 'Media Hub',
     placeholder: '🔗 Вставьте ссылку…',

@@ -3,6 +3,13 @@
 import * as Tone from 'tone';
 import { playPluckedGuitarChord, type PluckedGuitarNote } from '../utils/pluckedGuitarChord';
 import { parseChord } from '../utils/chordMath';
+import {
+  getSoundScheme,
+  readStoredSoundSchemeId,
+  storeSoundSchemeId,
+  type SampleSet,
+  type SoundScheme,
+} from './soundSchemes';
 
 export type GuitarSoundMode = 'samples' | 'synth';
 
@@ -26,9 +33,13 @@ class AudioManager {
   public drumSampler: Tone.Sampler | null = null;
   public guitarSampler: Tone.Sampler | null = null;
   public bassSampler: Tone.Sampler | null = null;
-  
-  private drumSamplerPromise: Promise<Tone.Sampler> | null = null;
-  private guitarSamplerPromise: Promise<void> | null = null;
+  /** Сэмплер аккордов: в схеме №1 он тот же, что у гитары, в №2 — бридж. */
+  public chordSampler: Tone.Sampler | null = null;
+
+  private samplerPromises = new Map<string, Promise<void>>();
+  private samplersByFolder = new Map<string, Tone.Sampler>();
+  /** Текущая звуковая схема: набор образцов для каждого инструмента. */
+  private scheme: SoundScheme = getSoundScheme(readStoredSoundSchemeId());
 
   // 🎚️ Микшерные каналы
   private channels: Record<string, Tone.Volume> = {};
@@ -282,66 +293,85 @@ class AudioManager {
   // ============================================
   // 📦 ЛЕНИВАЯ ИНИЦИАЛИЗАЦИЯ СЭМПЛЕРОВ (ИСПРАВЛЕНО)
   // ============================================
-  private async ensureDrumSampler(): Promise<Tone.Sampler> {
-    if (this.drumSampler) return this.drumSampler;
-    if (this.drumSamplerPromise) return this.drumSamplerPromise;
+  /**
+   * Создать сэмплер для набора образцов.
+   *
+   * Сэмплеры кэшируются по папке: если гитара и аккорды берут образцы из
+   * одной папки (как в схеме №1), играет один и тот же сэмплер — образцы
+   * не декодируются дважды.
+   */
+  private ensureSamplerFor(set: SampleSet, channel: Tone.Volume): Tone.Sampler {
+    const existing = this.samplersByFolder.get(set.folder);
+    if (existing) return existing;
 
-    this.drumSamplerPromise = new Promise((resolve) => {
-      // ИСПРАВЛЕНИЕ: Передаем единый объект настроек
-      const sampler = new Tone.Sampler({
-        urls: {
-          C1: 'kick.mp3',
-          D1: 'snare.mp3',
-          'F#1': 'hihat.mp3',
-          A1: 'crash.mp3',
-          E1: 'ride.wav',
-          G1: 'tom.mp3',
-        },
-        baseUrl: './samples/drums/',
-        onload: () => {
-          console.log('✅ Drum sampler loaded into mixer');
-          resolve(sampler);
-        }
-      }).connect(this.channels.drums);
-      
-      this.drumSampler = sampler;
-    });
+    let resolveReady!: () => void;
+    const ready = new Promise<void>(resolve => { resolveReady = resolve; });
+    this.samplerPromises.set(set.folder, ready);
 
-    return this.drumSamplerPromise;
+    const sampler = new Tone.Sampler({
+      urls: set.files,
+      baseUrl: `./samples/${set.folder}/`,
+      onload: () => resolveReady(),
+      onerror: () => resolveReady(),
+    }).connect(channel);
+    this.samplersByFolder.set(set.folder, sampler);
+    // Страховка: если образцы не пришли, ждать дальше бессмысленно —
+    // играем синтезатором.
+    window.setTimeout(() => resolveReady(), 10000);
+    return sampler;
   }
 
-  private async ensureGuitarAndBassSamplers(): Promise<void> {
-    if (this.guitarSampler && this.bassSampler) return;
-    if (this.guitarSamplerPromise) return;
+  /** Создать сэмплеры по текущей звуковой схеме и дождаться их загрузки. */
+  private async ensureSamplers(): Promise<void> {
+    const scheme = this.scheme;
+    this.guitarSampler = this.ensureSamplerFor(scheme.guitar, this.channels.guitar);
+    // Аккорды играют в тот же канал, что и раньше: так микс не меняется.
+    this.chordSampler = this.ensureSamplerFor(scheme.chords, this.channels.guitar);
+    this.bassSampler = this.ensureSamplerFor(scheme.bass, this.channels.bass);
+    this.drumSampler = this.ensureSamplerFor(scheme.drums, this.channels.drums);
 
-    this.guitarSamplerPromise = new Promise((resolve) => {
-      let loadedCount = 0;
-      const checkDone = () => {
-        loadedCount++;
-        if (loadedCount >= 2) resolve();
-      };
-
-      // 🎸 Гитарные сэмплы
-      this.guitarSampler = new Tone.Sampler({
-        urls: { "E2": "E2.mp3", "A2": "A2.mp3", "D3": "D3.mp3", "G3": "G3.mp3", "B3": "B3.mp3", "E4": "E4.mp3" },
-        baseUrl: "./samples/guitar/",
-        onload: () => {
-          console.log("🎸 Реальные гитарные сэмплы подключены!");
-          checkDone();
-        }
-      }).connect(this.channels.guitar);
-
-      // 🎸 Басовые сэмплы (исправлен путь на ./samples/bass/ + корректные имена файлов)
-      this.bassSampler = new Tone.Sampler({
-        urls: { "E1": "E1.mp3", "A1": "A1.mp3", "D2": "D1.mp3", "G1": "G1.mp3" },
-        baseUrl: "./samples/bass/",
-        onload: () => {
-          console.log("🎛️ Басовые сэмплы подключены!");
-          checkDone();
-        }
-      }).connect(this.channels.bass);
-    });
+    await Promise.all([
+      this.samplerPromises.get(scheme.guitar.folder),
+      this.samplerPromises.get(scheme.chords.folder),
+      this.samplerPromises.get(scheme.bass.folder),
+      this.samplerPromises.get(scheme.drums.folder),
+    ]);
   }
+
+  /** Освободить сэмплеры — нужно при смене звуковой схемы. */
+  private disposeSamplers(): void {
+    this.samplersByFolder.forEach(sampler => {
+      try { sampler.dispose(); } catch { /* сэмплер мог быть уже освобождён */ }
+    });
+    this.samplersByFolder.clear();
+    this.samplerPromises.clear();
+    this.guitarSampler = null;
+    this.chordSampler = null;
+    this.bassSampler = null;
+    this.drumSampler = null;
+  }
+
+  /**
+   * Переключить звуковую схему.
+   *
+   * Схема действует на все звуки сайта: образцы пересоздаются, и гриф,
+   * соло-генератор, тренажёр слуха и легендарные соли начинают звучать
+   * по-новому.
+   */
+  public async setSoundScheme(id: string): Promise<void> {
+    const next = getSoundScheme(id);
+    if (next.id === this.scheme.id) return;
+    this.scheme = next;
+    storeSoundSchemeId(next.id);
+    this.disposeSamplers();
+    await this.init();
+  }
+
+  /** Текущая звуковая схема. */
+  public get soundScheme(): SoundScheme {
+    return this.scheme;
+  }
+
 
   // ============================================
   // 🎸 ВОСПРОИЗВЕДЕНИЕ ГИТАРЫ (ИСПРАВЛЕНО)
@@ -466,9 +496,9 @@ class AudioManager {
   public playGuitarChord(notes: string[], duration: number, time?: number, velocity: number = 0.2): void {
     try {
       const startTime = time ?? Tone.now() + 0.05;
-      if (this.guitarSampler?.loaded) {
+      if (this.chordSampler?.loaded) {
         notes.forEach((note, index) => {
-          this.guitarSampler?.triggerAttackRelease(note, duration, startTime + index * 0.025, velocity);
+          this.chordSampler?.triggerAttackRelease(note, duration, startTime + index * 0.025, velocity);
         });
         return;
       }
@@ -672,6 +702,7 @@ private getBackingChord(chordName: string): { rootName: string; intervals: numbe
     try { this.pianoSynth.releaseAll(); } catch(_) {}
     try { this.drumSampler?.releaseAll(); } catch(_) {}
     try { this.guitarSampler?.releaseAll(); } catch(_) {}
+    try { this.chordSampler?.releaseAll(); } catch { /* уже освобождён */ }
     try { this.bassSampler?.releaseAll(); } catch(_) {}
     try { this.drumKick.triggerRelease(Tone.now()); } catch(_) {}
     try { this.drumSnare.triggerRelease(Tone.now()); } catch(_) {}
@@ -706,7 +737,13 @@ private getBackingChord(chordName: string): { rootName: string; intervals: numbe
     this.oscillators = [];
   }
 
-  public async init() {
+  /**
+   * Подготовить звук.
+   *
+   * `waitForSamples: false` — не ждать образцы: фразе они не нужны, и
+   * ожидание загрузки делало первое нажатие «Слушать» пустым.
+   */
+  public async init(options: { waitForSamples?: boolean } = {}) {
     await Tone.start();
     
     // 🔥 Flush отложенных EQ команд (накопленных пока контекст был suspended)
@@ -729,15 +766,11 @@ private getBackingChord(chordName: string): { rootName: string; intervals: numbe
     }
 
     // ⏳ Ждём загрузки сэмплов, чтобы гитара играла сэмплами, а не синтезатором
-    try {
-      await Promise.all([
-        this.ensureDrumSampler(),
-        this.ensureGuitarAndBassSamplers()
-      ]);
-      console.log('✅ Все сэмплы загружены (гитара, бас, барабаны)');
-    } catch (err) {
-      console.warn('⚠️ Некоторые сэмплы не загрузились, используем фоллбек:', err);
-    }
+    const samples = this.ensureSamplers()
+      .then(() => { console.log('✅ Все сэмплы загружены (гитара, бас, барабаны)'); })
+      .catch(err => { console.warn('⚠️ Некоторые сэмплы не загрузились, используем фоллбек:', err); });
+    if (options.waitForSamples === false) return;
+    await samples;
     
     console.log('✅ AudioManager инициализирован и подключен к микшеру');
   }

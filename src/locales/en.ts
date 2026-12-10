@@ -49,6 +49,11 @@ nav: {
     switchToEn: 'Switch to English',
     switchToRu: 'Switch to Russian',
   },
+  soundScheme: {
+    label: 'Sound scheme',
+    scheme1: 'Sound scheme #1',
+    scheme2: 'Sound scheme #2',
+  },
   player: {
     title: 'Media Hub',
     placeholder: '🔗 Paste link…',

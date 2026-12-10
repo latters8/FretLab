@@ -6,6 +6,7 @@ import { isMusicMode, MUSIC_MODES, useMusic } from '../../context/MusicContext';
 import { useTranslation } from '../../context/LocaleContext';
 import AISearchBar from '../ai/AISearchBar';
 import BrandMark from '../brand/BrandMark';
+import SoundSchemeSelect from './SoundSchemeSelect';
 
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -84,6 +85,7 @@ const Header: React.FC<HeaderProps> = ({ onAIAction }) => {
             ))}
           </select>
         </label>
+        <SoundSchemeSelect />
       </div>
 
     </header>

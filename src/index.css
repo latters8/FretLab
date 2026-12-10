@@ -152,6 +152,10 @@ button, input, select, textarea {
   width: 158px;
 }
 
+.header-meta-select--scheme {
+  width: 168px;
+}
+
 /* --- ВЕРТИКАЛЬНЫЙ LAYOUT (НОВЫЙ) --- */
 .app-layout {
   display: flex;
