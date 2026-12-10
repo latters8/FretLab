@@ -2,8 +2,9 @@
    ФРАЗА НА ГРИФЕ
    Тот же приём, что у большого грифа в импровизации: доска одной
    сплошной поверхностью, лады — тонкие вертикальные проволоки,
-   струны — сплошные линии через всю шейку, ноты — точки на струнах.
-   Без заливки ячеек: она превращала гриф в таблицу.
+   струны — металлические полосы разной толщины (снизу толще),
+   ноты — круглые точки на струнах.  Без заливки ячеек: она
+   превращала гриф в таблицу.
    ============================================================ */
 
 .phrase-fretboard {
@@ -43,23 +44,26 @@
   align-items: center;
 }
 
-/* Проволока лада: тонкая линия, порожек — толще */
+/* Проволока лада: тонкая линия, порожек — толще.
+   Ячейка шире, чем выше: на настоящей шейке лад всегда дальше струн,
+   квадратная сетка и читается как таблица. */
 .phrase-fretboard__fret {
   position: relative;
-  width: 24px;
-  height: 26px;
+  width: 28px;
+  height: 22px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-right: 1px solid rgba(255, 255, 255, 0.13);
+  border-right: 1px solid rgba(255, 255, 255, 0.11);
 }
 
 .phrase-fretboard__fret:first-child {
   border-left: 3px solid #bba182;
 }
 
+/* Играющая нота — мягкое свечение, а не заливка ячейки */
 .phrase-fretboard__fret--active {
-  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: inset 0 0 14px rgba(183, 230, 111, 0.22);
 }
 
 .phrase-fretboard__ruler .phrase-fretboard__fret {
@@ -72,14 +76,15 @@
   opacity: 0.7;
 }
 
-/* Струна — сплошная линия через всю шейку */
+/* Струна — металлическая полоса через всю шейку, поверх ладов.
+   Толщину задаёт разметка: снизу толще, сверху тоньше. */
 .phrase-fretboard__wire {
   position: absolute;
   left: 0;
   right: 0;
   top: 50%;
-  height: 1.5px;
   transform: translateY(-50%);
+  z-index: 2;
   background: linear-gradient(to bottom, #5c6666, #a6b0b0, #454e4e);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
   pointer-events: none;
@@ -90,11 +95,11 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  z-index: 2;
+  z-index: 3;
   display: grid;
   place-items: center;
-  width: 19px;
-  height: 19px;
+  width: 17px;
+  height: 17px;
   border-radius: 9999px;
   background: var(--accent);
   color: var(--text-on-accent);

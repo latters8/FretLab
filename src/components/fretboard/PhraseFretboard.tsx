@@ -16,6 +16,13 @@ export const PHRASE_MAX_FRET = 24;
 /** Подписи струн сверху вниз: 1-я (e) → 6-я (E). */
 export const PHRASE_STRING_LABELS = ['E', 'B', 'G', 'D', 'A', 'E'];
 
+/**
+ * Толщина струн сверху вниз, px: 1-я (e) → 6-я (E).
+ * Те же значения, что у большого грифа в импровизации: толстые нижние
+ * струны и тонкая верхняя — по ним шейка и читается как шейка.
+ */
+export const PHRASE_STRING_GAUGES = [1.2, 1.8, 2.4, 3.2, 4.2, 5.4];
+
 export interface PhraseDot {
   /** Сколько раз нота встречается в этой позиции. */
   count: number;
@@ -105,8 +112,13 @@ const PhraseFretboard: React.FC<PhraseFretboardProps> = ({ notes, activeIndex = 
           <div className="phrase-fretboard__row" key={label}>
             <span className="phrase-fretboard__string" aria-hidden="true">{label}</span>
             <div className="phrase-fretboard__lane">
-              {/* Струна — сплошная линия через всю шейку, как на настоящем грифе */}
-              <span className="phrase-fretboard__wire" aria-hidden="true" />
+              {/* Струна — сплошная металлическая полоса через всю шейку,
+                  толщина как у настоящей струны: снизу толще, сверху тоньше */}
+              <span
+                className="phrase-fretboard__wire"
+                style={{ height: `${PHRASE_STRING_GAUGES[row]}px` }}
+                aria-hidden="true"
+              />
               {frets.map(fret => {
                 const dot = dots.get(phrasePositionKey(stringIndex, fret));
                 const isActive = dot !== undefined && activeKey === phrasePositionKey(stringIndex, fret);

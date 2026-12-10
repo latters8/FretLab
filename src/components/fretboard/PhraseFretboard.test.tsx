@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { MelodyNote } from '../../engines/PhraseEchoEngine';
 import PhraseFretboard, {
+  PHRASE_STRING_GAUGES,
   PHRASE_STRING_LABELS,
   buildPhraseDots,
   phrasePositionKey,
@@ -60,5 +61,14 @@ describe('phrase fretboard', () => {
 
   it('renders nothing for an empty phrase', () => {
     expect(renderToStaticMarkup(<PhraseFretboard notes={[]} />)).toBe('');
+  });
+
+  it('draws the strings with a real gauge: thicker at the bottom', () => {
+    const markup = renderToStaticMarkup(
+      <PhraseFretboard notes={[makeNote({ string: 5, fret: 5 })]} />,
+    );
+    expect(markup).toContain('height:1.2px');
+    expect(markup).toContain('height:5.4px');
+    expect(PHRASE_STRING_GAUGES[0]).toBeLessThan(PHRASE_STRING_GAUGES[5]);
   });
 });
