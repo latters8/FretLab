@@ -8,6 +8,22 @@ interface PluckedGuitarChordOptions {
   connect: (gain: GainNode) => void;
 }
 
+/**
+ * Одна нота plucked-гитары: осциллятор, его громкость и границы звука.
+ *
+ * Узлы отдаются наружу, чтобы ноту можно было прервать: сэмплер в
+ * Tone.js прервать нельзя (у него конец ноты запланирован заранее, и
+ * второй stop() игнорируется), а своя нота останавливается как угодно.
+ */
+export interface PluckedGuitarNote {
+  oscillator: OscillatorNode;
+  gain: GainNode;
+  /** Когда нота начинается, в секундах аудиочасов. */
+  startTime: number;
+  /** Когда нота затухает. */
+  endTime: number;
+}
+
 export const playPluckedGuitarChord = ({
   context,
   frequencies,
@@ -16,10 +32,10 @@ export const playPluckedGuitarChord = ({
   velocity,
   strumDelay,
   connect,
-}: PluckedGuitarChordOptions): OscillatorNode[] => {
+}: PluckedGuitarChordOptions): PluckedGuitarNote[] => {
   if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(startTime)) return [];
 
-  const oscillators: OscillatorNode[] = [];
+  const notes: PluckedGuitarNote[] = [];
   frequencies.forEach((frequency, index) => {
     if (!Number.isFinite(frequency) || frequency <= 0) return;
 
@@ -38,8 +54,8 @@ export const playPluckedGuitarChord = ({
     connect(gain);
     oscillator.start(noteStartTime);
     oscillator.stop(noteEndTime);
-    oscillators.push(oscillator);
+    notes.push({ oscillator, gain, startTime: noteStartTime, endTime: noteEndTime });
   });
 
-  return oscillators;
+  return notes;
 };

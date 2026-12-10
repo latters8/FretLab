@@ -19,8 +19,8 @@ export interface PhrasePlaybackDeps {
   playNote: (pitch: string, durationSeconds: number, time: number) => void;
   /** Подсветить ноту на грифе; индекс -1 означает «ничего не играет». */
   highlightNote: (index: number) => void;
-  /** Снять запланированные ноты (в приложении — audioManager.releaseGuitarNotes). */
-  releaseNotes: (pitches: string[]) => void;
+  /** Снять запланированные ноты (в приложении — audioManager.stopPhraseNotes). */
+  releaseNotes: () => void;
   /** Фраза доиграла. */
   onFinish: () => void;
   /** Планировщик отложенных действий (в приложении — window.setTimeout). */
@@ -87,7 +87,7 @@ export function startPhrasePlayback(
       stopped = true;
       timers.forEach(deps.cancel);
       // Ноты, которые ещё не прозвучали, снимаем вместе с теми, что звучат.
-      deps.releaseNotes(pitches);
+      deps.releaseNotes();
     },
   };
 }

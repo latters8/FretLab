@@ -16,20 +16,20 @@ const makeNote = (partial: Partial<MelodyNote>): MelodyNote => ({
 const setup = () => {
   const played: Array<{ pitch: string; duration: number; time: number }> = [];
   const highlights: number[] = [];
-  const released: string[][] = [];
+  let released = 0;
   let finished = 0;
 
   const deps: PhrasePlaybackDeps = {
     now: () => 0,
     playNote: (pitch, duration, time) => { played.push({ pitch, duration, time }); },
     highlightNote: index => { highlights.push(index); },
-    releaseNotes: pitches => { released.push([...pitches]); },
+    releaseNotes: () => { released += 1; },
     onFinish: () => { finished += 1; },
     schedule: (callback, delayMs) => globalThis.setTimeout(callback, delayMs) as unknown as number,
     cancel: handle => globalThis.clearTimeout(handle as unknown as ReturnType<typeof globalThis.setTimeout>),
   };
 
-  return { played, highlights, released, deps, finished: () => finished };
+  return { played, highlights, deps, released: () => released, finished: () => finished };
 };
 
 describe('phrase playback', () => {
@@ -68,7 +68,7 @@ describe('phrase playback', () => {
   });
 
   it('stops the phrase: releases the notes and cancels the timers', () => {
-    const { played, highlights, released, deps, finished } = setup();
+    const { played, highlights, deps, released, finished } = setup();
     const playback = startPhrasePlayback([
       makeNote({ pitch: 'A4' }),
       makeNote({ pitch: 'C5' }),
@@ -80,7 +80,7 @@ describe('phrase playback', () => {
     playback.stop();
 
     // Запланированные ноты сняты — включая ту, что ещё не прозвучала.
-    expect(released).toEqual([['A4', 'C5']]);
+    expect(released()).toBe(1);
 
     vi.advanceTimersByTime(5000);
     expect(highlights).toEqual([0]);
@@ -89,14 +89,14 @@ describe('phrase playback', () => {
     expect(played).toHaveLength(2);
   });
 
-  it('releases every played note only once', () => {
-    const { released, deps } = setup();
+  it('releases the played notes only once', () => {
+    const { deps, released } = setup();
     const playback = startPhrasePlayback([
       makeNote({ pitch: 'A4' }),
       makeNote({ pitch: 'A4' }),
     ], 60, deps);
 
     playback.stop();
-    expect(released).toEqual([['A4']]);
+    expect(released()).toBe(1);
   });
 });

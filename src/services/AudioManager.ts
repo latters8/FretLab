@@ -1,7 +1,7 @@
 // src/services/AudioManager.ts
 
 import * as Tone from 'tone';
-import { playPluckedGuitarChord } from '../utils/pluckedGuitarChord';
+import { playPluckedGuitarChord, type PluckedGuitarNote } from '../utils/pluckedGuitarChord';
 import { parseChord } from '../utils/chordMath';
 
 export type GuitarSoundMode = 'samples' | 'synth';
@@ -366,32 +366,32 @@ class AudioManager {
   }
 
   /**
-   * Голоса фразы: у каждой ноты свой, чтобы её можно было снять.
+   * Ноты фразы: приложение владеет ими само, поэтому их можно снять.
    *
-   * Общий синтезатор так не умеет: у него один голос на все ноты, и
-   * запланированную ноту нельзя отменить — она всё равно зазвучит.
+   * Сэмплер для этого не годится: в Tone.js у него конец ноты
+   * запланирован заранее, и второй stop() игнорируется — такую ноту
+   * прервать нельзя. Своя нота останавливается как угодно.
    */
-  private phraseVoices: Array<{ voice: Tone.Synth; startTime: number; endTime: number }> = [];
+  private phraseNotes: PluckedGuitarNote[] = [];
 
   /**
    * Нота фразы.
    *
-   * Играет тем же инструментом, что и остальная гитара, но голос у неё
-   * свой: ноту можно снять до того, как она зазвучала.
+   * Тот же plucked-гитар, каким играет аккордовая подложка, но у ноты
+   * свой узел: её можно снять до того, как она зазвучала.
    */
   public playPhraseNote(pitch: string, durationSeconds: number, time: number, velocity: number = 0.75): void {
-    if (this.guitarSampler?.loaded) {
-      this.guitarSampler.triggerAttackRelease(pitch, `${durationSeconds}s`, time, velocity);
-      return;
-    }
-
-    this.prunePhraseVoices();
-    const voice = new Tone.Synth({
-      oscillator: { type: 'square' as any },
-      envelope: { attack: 0.01, decay: 0.2, sustain: 0.2, release: 1 },
-    } as any).connect(this.channels.guitar);
-    voice.triggerAttackRelease(pitch, `${durationSeconds}s`, time, velocity);
-    this.phraseVoices.push({ voice, startTime: time, endTime: time + durationSeconds + 1.2 });
+    this.prunePhraseNotes();
+    const notes = playPluckedGuitarChord({
+      context: this.getAudioContext(),
+      frequencies: [Tone.Frequency(pitch).toFrequency()],
+      startTime: time,
+      duration: durationSeconds,
+      velocity,
+      strumDelay: 0,
+      connect: gain => Tone.connect(gain as any, this.channels.guitar),
+    });
+    this.phraseNotes.push(...notes);
   }
 
   /**
@@ -401,36 +401,34 @@ class AudioManager {
    * Важно снимать только ноты фразы: весь гитарный канал трогать нельзя —
    * там же играет аккордовая подложка и ноты, выбранные на грифе.
    */
-  public stopPhraseNotes(pitches: string[], time?: Tone.Unit.Time): void {
-    const t = time !== undefined ? Tone.Time(time).toSeconds() : Tone.now();
-    try { this.guitarSampler?.triggerRelease(pitches, t); } catch { /* сэмплер мог не загрузиться */ }
-    const voices = this.phraseVoices.splice(0);
-    voices.forEach(({ voice, startTime }) => {
+  public stopPhraseNotes(time?: Tone.Unit.Time): void {
+    const now = time !== undefined ? Tone.Time(time).toSeconds() : Tone.now();
+    const notes = this.phraseNotes.splice(0);
+    notes.forEach(note => {
       try {
-        if (startTime <= t) {
+        if (note.startTime <= now) {
           // Нота уже звучит — гасим её мягко.
-          voice.triggerRelease(t);
-          voice.oscillator.stop(t + 0.12);
+          const param = note.gain.gain as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
+          if (typeof param.cancelAndHoldAtTime === 'function') {
+            param.cancelAndHoldAtTime(now);
+          } else {
+            param.cancelScheduledValues(now);
+            param.setValueAtTime(param.value, now);
+          }
+          param.exponentialRampToValueAtTime(0.0001, now + 0.06);
+          note.oscillator.stop(now + 0.08);
         } else {
           // Нота ещё не началась — отменяем её совсем.
-          voice.oscillator.stop(t);
+          note.oscillator.stop(now);
         }
-      } catch { /* голос мог не успеть начать */ }
+      } catch { /* узел мог уже завершиться */ }
     });
   }
 
-  /** Убрать голоса фразы, которые уже отзвучали. */
-  private prunePhraseVoices(): void {
+  /** Убрать ноты фразы, которые уже отзвучали. */
+  private prunePhraseNotes(): void {
     const now = Tone.now();
-    const alive: typeof this.phraseVoices = [];
-    this.phraseVoices.forEach(entry => {
-      if (entry.endTime > now) {
-        alive.push(entry);
-        return;
-      }
-      try { entry.voice.dispose(); } catch { /* голос уже освобождён */ }
-    });
-    this.phraseVoices = alive;
+    this.phraseNotes = this.phraseNotes.filter(note => note.endTime > now);
   }
 
   /**
@@ -475,7 +473,7 @@ class AudioManager {
         return;
       }
 
-      const oscillators = playPluckedGuitarChord({
+      const plucked = playPluckedGuitarChord({
         context: this.getAudioContext(),
         frequencies: notes.map(note => Tone.Frequency(note).toFrequency()),
         startTime,
@@ -484,7 +482,7 @@ class AudioManager {
         strumDelay: 0.05,
         connect: gain => Tone.connect(gain as any, this.channels.chords),
       });
-      oscillators.forEach(oscillator => this.trackOscillator(oscillator));
+      plucked.forEach(note => this.trackOscillator(note.oscillator));
     } catch (error) {
       console.error('Ошибка воспроизведения гитарного аккорда:', error);
     }
