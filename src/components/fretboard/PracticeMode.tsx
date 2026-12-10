@@ -19,6 +19,7 @@ import { getScaleById } from '../../data/scales';
 import { parseChord } from '../../engines/TargetNoteEngine';
 import { Button } from '../ui/Button';
 import PhraseFretboard from './PhraseFretboard';
+import { normalizeTempo as normalizeTempoValue, tempoInRange } from './tempoInput';
 import { isFretLabEasterEggSequence, notifyChordSelected, showSoloEasterEgg } from '../../utils/easterEggs';
 import './PracticeMode.css';
 
@@ -83,6 +84,10 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   const [backingError, setBackingError] = useState('');
   const [backingLevel, setBackingLevel] = useState(0.75);
   const [practiceBpm, setPracticeBpm] = useState(70);
+  // Пока темп набирают, поле держит черновик строки. Клампить значение на лету
+  // нельзя: React тут же переписывал бы поле, и цифры дописывались бы к уже
+  // обрезанному числу — ввод «120» превращался в «220».
+  const [tempoDraft, setTempoDraft] = useState('70');
   const [level, setLevel] = useState(1);
   const [phrase, setPhrase] = useState<MelodyNote[]>([]);
   const [phrasePlaying, setPhrasePlaying] = useState(false);
@@ -343,6 +348,15 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   };
 
   const currentScale = getScaleById(scaleId);
+
+  // Привести введённый темп к допустимому виду: пустое поле возвращает
+  // прежнее значение, число за пределами диапазона обрезается.
+  const normalizeTempo = useCallback((raw: string) => {
+    const next = normalizeTempoValue(raw, practiceBpm);
+    setPracticeBpm(next);
+    setTempoDraft(String(next));
+  }, [practiceBpm]);
+
   const panelStyle: React.CSSProperties = {
     padding: '16px',
     borderRadius: '12px',
@@ -374,8 +388,21 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
             type="number"
             min="40"
             max="220"
-            value={practiceBpm}
-            onChange={event => setPracticeBpm(Math.max(40, Math.min(220, Number(event.target.value) || 70)))}
+            value={tempoDraft}
+            onChange={event => {
+              const raw = event.target.value;
+              setTempoDraft(raw);
+              // Допустимое значение применяем сразу, но черновик не трогаем:
+              // пользователь должен допечатать число сам.
+              const parsed = tempoInRange(raw);
+              if (parsed !== null) setPracticeBpm(parsed);
+            }}
+            onBlur={event => normalizeTempo(event.target.value)}
+            onKeyDown={event => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              normalizeTempo((event.target as HTMLInputElement).value);
+            }}
             aria-label={isRu ? 'Темп практики в ударах в минуту' : 'Practice tempo in beats per minute'}
           />
           <span>BPM</span>
