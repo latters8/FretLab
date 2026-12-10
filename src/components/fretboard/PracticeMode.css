@@ -139,6 +139,24 @@
   align-items: center;
 }
 
+/* --- Ошибка загрузки легендарных фраз --- */
+
+.practice-mode__phrase-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--color-danger, #ef4444);
+  border-radius: var(--radius-md);
+  background: var(--bg-root);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 @media (max-width: 560px) {
   .practice-mode__header {
     align-items: stretch;

@@ -18,6 +18,7 @@ import { CHORD_TYPES } from '../../data/chordTypes';
 import { getScaleById } from '../../data/scales';
 import { parseChord } from '../../engines/TargetNoteEngine';
 import { Button } from '../ui/Button';
+import PhraseFretboard from './PhraseFretboard';
 import { isFretLabEasterEggSequence, notifyChordSelected, showSoloEasterEgg } from '../../utils/easterEggs';
 import './PracticeMode.css';
 
@@ -93,9 +94,15 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   const [followChord, setFollowChord] = useState(true);
   const [recordingAnswer, setRecordingAnswer] = useState(false);
   const [answerResult, setAnswerResult] = useState('');
+  const [legendLoadError, setLegendLoadError] = useState('');
+  const [isLegendLoading, setIsLegendLoading] = useState(false);
+  const [legendRetry, setLegendRetry] = useState(0);
+  const [activeNoteIndex, setActiveNoteIndex] = useState(-1);
   const phraseTimers = useRef<number[]>([]);
   const answerRecordingRef = useRef(false);
   const wasRecordingRef = useRef(false);
+  const legendAutoRetryRef = useRef(false);
+  const legendRetryTimerRef = useRef<number | null>(null);
   const { isRecording, error: microphoneError, detectedNotes, startRecording, stopRecording } = useEarTrainingAudio();
 
   const activeChord = progression[activeBar] ?? progression[0];
@@ -107,6 +114,11 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
     ? parsedChord.intervals.map(interval => NOTES[(parsedChord.root + interval) % 12])
     : [];
   const recommendations = useMemo(() => getChordScaleRecommendations(chordQuality), [chordQuality]);
+
+  // Длинная фраза не должна превращать подпись в простыню: показываем начало
+  // и считаем, сколько нот осталось.
+  const phrasePreview = useMemo(() => phrase.slice(0, 16), [phrase]);
+  const phraseRestCount = phrase.length - phrasePreview.length;
 
   useEffect(() => {
     onChordChange(activeChord);
@@ -138,25 +150,57 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   }, [backingLevel, isBackingPlaying, progression, practiceBpm]);
 
   useEffect(() => {
-    if (materialSource === 'legend') {
-      let cancelled = false;
-      loadLegendLicks({ bars: 4, minNotes: 3, maxPerSolo: 8 })
-        .then(licks => {
-          if (cancelled) return;
-          setLegendLicks(licks);
-        })
-        .catch(() => {
-          if (!cancelled) setAnswerResult(isRu ? 'Не удалось загрузить фразы' : 'Failed to load the phrases');
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
+    if (materialSource !== 'generator') return undefined;
     const seed = `${Date.now()}-${activeChord}-${scaleId}-${level}`;
     setPhrase(generateEchoPhrase(activeChord, scaleId, level, seed, targetPosition));
     setAnswerResult('');
     return undefined;
-  }, [activeChord, scaleId, level, targetPosition, materialSource, isRu]);
+  }, [activeChord, scaleId, level, targetPosition, materialSource]);
+
+  // Легендарные фразы грузятся отдельной веткой: файл большой, и его не нужно
+  // перечитывать при смене аккорда.  Первая неудача — одна автоматическая
+  // повторная попытка, плюс кнопка «Повторить» на месте: раньше ошибка просто
+  // висела до переключения материала.
+  useEffect(() => {
+    legendAutoRetryRef.current = false;
+  }, [materialSource]);
+
+  useEffect(() => {
+    if (materialSource !== 'legend') return undefined;
+    let cancelled = false;
+    setIsLegendLoading(true);
+    setLegendLoadError('');
+    loadLegendLicks({ bars: 4, minNotes: 3, maxPerSolo: 8 })
+      .then(licks => {
+        if (cancelled) return;
+        setLegendLicks(licks);
+        setLegendLoadError('');
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const reason = error instanceof Error ? error.message : String(error);
+        setLegendLoadError(isRu
+          ? `Не удалось загрузить фразы (${reason})`
+          : `Failed to load the phrases (${reason})`);
+        if (!legendAutoRetryRef.current) {
+          legendAutoRetryRef.current = true;
+          legendRetryTimerRef.current = window.setTimeout(
+            () => setLegendRetry(value => value + 1),
+            1500,
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLegendLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [materialSource, isRu, legendRetry]);
+
+  useEffect(() => () => {
+    if (legendRetryTimerRef.current !== null) window.clearTimeout(legendRetryTimerRef.current);
+  }, []);
 
   // Фразы Legend Licks живут своей жизнью: их ритм не меняется при смене
   // аккорда, а транспозиция подстраивается под гармонию.
@@ -248,21 +292,28 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   const handlePlayPhrase = async () => {
     phraseTimers.current.forEach(window.clearTimeout);
     phraseTimers.current = [];
+    setActiveNoteIndex(-1);
     try {
       await audioManager.init();
       setPhrasePlaying(true);
       let elapsedBeats = 0;
-      phrase.forEach(note => {
+      phrase.forEach((note, index) => {
         if (!note.isRest) {
           const time = Tone.now() + 0.05 + elapsedBeats * 60 / practiceBpm;
           audioManager.playGuitarNote(note.pitch, `${note.durationBeats * 60 / practiceBpm}s`, time, 0.75);
+          // Подсветка ноты на грифе идёт вместе со звуком.
+          const delay = Math.max(0, (time - Tone.now()) * 1000);
+          phraseTimers.current.push(window.setTimeout(() => setActiveNoteIndex(index), delay));
         }
         elapsedBeats += note.durationBeats;
       });
-      phraseTimers.current.push(window.setTimeout(() => setPhrasePlaying(false), elapsedBeats * 60 / practiceBpm * 1000 + 100));
+      const totalMs = elapsedBeats * 60 / practiceBpm * 1000;
+      phraseTimers.current.push(window.setTimeout(() => setPhrasePlaying(false), totalMs + 100));
+      phraseTimers.current.push(window.setTimeout(() => setActiveNoteIndex(-1), totalMs + 150));
     } catch (error) {
       setAnswerResult(error instanceof Error ? error.message : String(error));
       setPhrasePlaying(false);
+      setActiveNoteIndex(-1);
     }
   };
 
@@ -515,7 +566,11 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
               {materialSource === 'legend'
                 ? legendLickTitle
                   ? `${legendLickTitle} · ${isRu ? 'ритм оригинала' : 'original rhythm'}`
-                  : isRu ? 'Загрузка фраз…' : 'Loading phrases…'
+                  : isLegendLoading
+                    ? isRu ? 'Загрузка фраз…' : 'Loading phrases…'
+                    : legendLoadError
+                      ? isRu ? 'Фразы не загрузились' : 'Phrases failed to load'
+                      : isRu ? 'Фраза не выбрана' : 'No phrase picked'
                 : isRu ? `Уровень ${level} · ${activeChord} · ${currentScale.name}` : `Level ${level} · ${activeChord} · ${currentScale.name}`}
             </p>
           </div>
@@ -611,14 +666,37 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
           ) : null}
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 14 }} aria-label={isRu ? 'Ноты фразы' : 'Phrase notes'}>
-          {phrase.map((note, index) => (
-            <span key={`${index}-${note.pitch || 'rest'}`} style={{ display: 'inline-flex', flexDirection: 'column', minWidth: 48, alignItems: 'center', padding: '7px 10px', borderRadius: 8, background: 'var(--bg-secondary)' }}>
-              <strong>{note.isRest ? (isRu ? 'Пауза' : 'Rest') : note.pitch}</strong>
-              {!note.isRest && <small style={{ color: 'var(--text-secondary)' }}>{isRu ? `стр. ${note.string + 1} · лад ${note.fret}` : `str. ${note.string + 1} · fret ${note.fret}`}</small>}
+        {legendLoadError && (
+          <div className="practice-mode__phrase-error" role="alert">
+            <span>{legendLoadError}</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setLegendRetry(value => value + 1)}
+            >
+              {isRu ? '↻ Повторить' : '↻ Retry'}
+            </Button>
+          </div>
+        )}
+
+        <PhraseFretboard notes={phrase} activeIndex={activeNoteIndex} />
+
+        <p className="phrase-sequence" aria-label={isRu ? 'Ноты фразы' : 'Phrase notes'}>
+          {phrasePreview.map((note, index) => (
+            <span key={`${index}-${note.pitch || 'rest'}`}>
+              {index > 0 && <span className="phrase-sequence__rest"> · </span>}
+              {note.isRest
+                ? <span className="phrase-sequence__rest">—</span>
+                : <span className="phrase-sequence__note">{note.pitch}</span>}
             </span>
           ))}
-        </div>
+          {phraseRestCount > 0 && (
+            <span className="phrase-sequence__rest">
+              {` · … ${isRu ? `ещё ${phraseRestCount}` : `+${phraseRestCount}`}`}
+            </span>
+          )}
+        </p>
+
         <p style={{ margin: '12px 0 0', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
           {isRu
             ? 'Микрофон включается только после нажатия «Записать ответ». Сыграйте фразу, затем завершите запись для проверки нот и ритма.'
