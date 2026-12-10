@@ -37,6 +37,7 @@ import { buildModeProgression, chordNotesForName } from '../../music/progression
 import { getTonicChordName } from '../../music/tonic';
 import { generateArrangement, regenerateBar, regeneratePhrase } from '../../engines/ArrangementCoordinator';
 import { isFretLabEasterEggSequence, notifyChordSelected, showSoloEasterEgg } from '../../utils/easterEggs';
+import { SOLO_BPM_RANGE, normalizeNumberInput, numberInputInRange } from '../../utils/numberInput';
 
 const ALL_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -140,6 +141,23 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
   const currentPlayBarRef = useRef<number>(-1);
   const trackContainerRef = useRef<HTMLDivElement | null>(null);
   const [trackWidth, setTrackWidth] = useState<number>(1200);
+
+  // Поле BPM хранит черновик строки: значение нельзя обрезать на лету, иначе
+  // React перепишет поле во время ввода и цифры допишутся к обрезанному числу.
+  // Пока поле не в фокусе, черновик следует за темпом — его меняют снаружи
+  // (поиск в шапке, жанр при генерации).
+  const [bpmDraft, setBpmDraft] = useState(String(bpm));
+  const bpmFieldFocused = useRef(false);
+
+  useEffect(() => {
+    if (!bpmFieldFocused.current) setBpmDraft(String(bpm));
+  }, [bpm]);
+
+  const applyBpm = useCallback((raw: string) => {
+    const next = normalizeNumberInput(raw, bpm, SOLO_BPM_RANGE);
+    setBpm(next);
+    setBpmDraft(String(next));
+  }, [bpm, setBpm]);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 768);
@@ -1362,7 +1380,31 @@ const totalBars = progression.length || 4;
 
 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>{t.soloGenerator.tempo}</span>
-          <input type="number" value={bpm} onChange={e => setBpm(Number(e.target.value))} style={{ width: '60px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '4px', color: 'var(--text-primary)', textAlign: 'center', fontWeight: 900 }} />
+          <input
+            type="number"
+            min={SOLO_BPM_RANGE.min}
+            max={SOLO_BPM_RANGE.max}
+            value={bpmDraft}
+            onFocus={() => { bpmFieldFocused.current = true; }}
+            onChange={e => {
+              const raw = e.target.value;
+              setBpmDraft(raw);
+              // Допустимое значение применяем сразу, черновик не трогаем.
+              const parsed = numberInputInRange(raw, SOLO_BPM_RANGE);
+              if (parsed !== null) setBpm(parsed);
+            }}
+            onBlur={e => {
+              bpmFieldFocused.current = false;
+              applyBpm(e.target.value);
+            }}
+            onKeyDown={e => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              applyBpm((e.target as HTMLInputElement).value);
+            }}
+            aria-label={t.soloGenerator.tempo}
+            style={{ width: '60px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '4px', color: 'var(--text-primary)', textAlign: 'center', fontWeight: 900 }}
+          />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

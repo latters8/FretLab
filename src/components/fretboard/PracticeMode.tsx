@@ -19,7 +19,11 @@ import { getScaleById } from '../../data/scales';
 import { parseChord } from '../../engines/TargetNoteEngine';
 import { Button } from '../ui/Button';
 import PhraseFretboard from './PhraseFretboard';
-import { normalizeTempo as normalizeTempoValue, tempoInRange } from './tempoInput';
+import {
+  PRACTICE_TEMPO_RANGE,
+  normalizeNumberInput,
+  numberInputInRange,
+} from '../../utils/numberInput';
 import { isFretLabEasterEggSequence, notifyChordSelected, showSoloEasterEgg } from '../../utils/easterEggs';
 import './PracticeMode.css';
 
@@ -352,7 +356,7 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
   // Привести введённый темп к допустимому виду: пустое поле возвращает
   // прежнее значение, число за пределами диапазона обрезается.
   const normalizeTempo = useCallback((raw: string) => {
-    const next = normalizeTempoValue(raw, practiceBpm);
+    const next = normalizeNumberInput(raw, practiceBpm, PRACTICE_TEMPO_RANGE);
     setPracticeBpm(next);
     setTempoDraft(String(next));
   }, [practiceBpm]);
@@ -394,7 +398,7 @@ const PracticeMode: React.FC<PracticeModeProps> = ({
               setTempoDraft(raw);
               // Допустимое значение применяем сразу, но черновик не трогаем:
               // пользователь должен допечатать число сам.
-              const parsed = tempoInRange(raw);
+              const parsed = numberInputInRange(raw, PRACTICE_TEMPO_RANGE);
               if (parsed !== null) setPracticeBpm(parsed);
             }}
             onBlur={event => normalizeTempo(event.target.value)}
