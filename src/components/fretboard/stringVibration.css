@@ -1,0 +1,55 @@
+/* ============================================================
+   ВИБРАЦИЯ СТРУН
+
+   Анимация compositor'а: transform и filter.  Никакого React-стейта
+   на кадр — гриф не перерисовывается, анимацию ведёт CSS.
+
+   Амплитуда и длительность приходят переменными:
+   --vibration-amplitude (px) и --vibration-duration (ms).
+   ============================================================ */
+
+/* Базовая позиция струны: у большого грифа ноль, у проволоки фразы
+   смещение на половину её толщины (иначе она съедет с лада). */
+.fretboard__string {
+  --vibration-base: 0px;
+  will-change: transform, filter;
+}
+
+.phrase-fretboard__wire {
+  --vibration-base: -50%;
+  will-change: transform, filter;
+}
+
+@keyframes fretlab-string-vibrate {
+  0% {
+    transform: translateY(var(--vibration-base, 0px)) scaleY(1);
+    filter: blur(0);
+  }
+  25% {
+    transform: translateY(calc(var(--vibration-base, 0px) - var(--vibration-amplitude, 1px) * 0.6)) scaleY(1.22);
+    filter: blur(calc(var(--vibration-amplitude, 1px) * 0.75));
+  }
+  50% {
+    transform: translateY(calc(var(--vibration-base, 0px) + var(--vibration-amplitude, 1px) * 0.5)) scaleY(1.14);
+    filter: blur(calc(var(--vibration-amplitude, 1px) * 0.5));
+  }
+  75% {
+    transform: translateY(calc(var(--vibration-base, 0px) - var(--vibration-amplitude, 1px) * 0.45)) scaleY(1.18);
+    filter: blur(calc(var(--vibration-amplitude, 1px) * 0.65));
+  }
+  100% {
+    transform: translateY(var(--vibration-base, 0px)) scaleY(1);
+    filter: blur(0);
+  }
+}
+
+/* Большой гриф: дрожь длится столько, сколько звучит нота, и затухает. */
+.fretboard__string--vibrating {
+  animation: fretlab-string-vibrate var(--vibration-duration, 400ms) ease-out;
+}
+
+/* Проволока фразы: гудение, пока играет нота, — класс снимается, когда
+   зазвучит следующая. */
+.phrase-fretboard__wire--vibrating {
+  animation: fretlab-string-vibrate 120ms linear infinite;
+}

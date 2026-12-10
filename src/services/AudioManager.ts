@@ -13,6 +13,32 @@ import {
 
 export type GuitarSoundMode = 'samples' | 'synth';
 
+/** Роль инструмента, сыгравшего ноту. */
+export type NoteRole = 'guitar' | 'chords' | 'bass' | 'drums';
+
+/**
+ * Событие ноты — для анимации вибрания струн.
+ *
+ * Интерфейсу не нужен сам звук, а факт: какая нота зазвучала, насколько
+ * сильно и когда.  По этому струны на грифе начинают вибрировать.
+ */
+export interface NoteEvent {
+  /** Нота с октавой: «E2», «A4». */
+  note: string;
+  /** Частота, Гц. */
+  frequency: number;
+  /** Сила удара, 0…1. */
+  velocity: number;
+  /** Длительность, с. */
+  duration: number;
+  /** Роль инструмента. */
+  role: NoteRole;
+  /** Когда нота зазвучала (время Tone.js). */
+  time: Tone.Unit.Time;
+  /** Через сколько секунд нота реально зазвучит. */
+  delay: number;
+}
+
 class AudioManager {
   private static instance: AudioManager;
 
@@ -372,17 +398,55 @@ class AudioManager {
     return this.scheme;
   }
 
+  // ============================================
+  // 🎜 СОБЫТИЯ НОТ (ДЛЯ ВИБРАЦИИ СТРУН)
+  // ============================================
+  private noteListeners = new Set<(event: NoteEvent) => void>();
+
+  /**
+   * Подписаться на ноты.
+   *
+   * Возвращает отписку: интерфейс подписывается, когда гриф появился, и
+   * отписывается, когда он ушёл.
+   */
+  public onNote(listener: (event: NoteEvent) => void): () => void {
+    this.noteListeners.add(listener);
+    return () => { this.noteListeners.delete(listener); };
+  }
+
+  /** Сообщить подписчикам о ноте. */
+  private emitNote(event: Omit<NoteEvent, 'delay'>): void {
+    // Нота может быть запланирована на будущее: вибрация должна начаться
+    // ровно в момент звука, а не в момент планирования.
+    const delay = Math.max(0, Tone.Time(event.time).toSeconds() - Tone.now());
+    this.noteListeners.forEach(listener => {
+      try {
+        listener({ ...event, delay });
+      } catch {
+        // Слушатель не должен ломать звук.
+      }
+    });
+  }
+
 
   // ============================================
   // 🎸 ВОСПРОИЗВЕДЕНИЕ ГИТАРЫ (ИСПРАВЛЕНО)
   // ============================================
   public playGuitarNote(noteOrFreq: string | number, duration: Tone.Unit.Time, time?: Tone.Unit.Time, velocity: number = 0.85) {
     const t = time || Tone.now();
-    
+    const noteName = typeof noteOrFreq === 'number' ? Tone.Frequency(noteOrFreq).toNote() : noteOrFreq;
+    this.emitNote({
+      note: noteName,
+      frequency: typeof noteOrFreq === 'number' ? noteOrFreq : Tone.Frequency(noteOrFreq).toFrequency(),
+      velocity,
+      duration: Tone.Time(duration).toSeconds(),
+      role: 'guitar',
+      time: t,
+    });
+
     // Если сэмплер загружен
     if (this.guitarSampler && this.guitarSampler.loaded) {
       // ИСПРАВЛЕНИЕ: Конвертируем частоту (number) в строку-ноту, чтобы Sampler мог её проиграть
-      const noteName = typeof noteOrFreq === 'number' ? Tone.Frequency(noteOrFreq).toNote() : noteOrFreq;
       this.guitarSampler.triggerAttackRelease(noteName, duration, t, velocity);
       return;
     }
@@ -412,6 +476,16 @@ class AudioManager {
    */
   public playPhraseNote(pitch: string, durationSeconds: number, time: number, velocity: number = 0.75): void {
     this.prunePhraseNotes();
+
+    this.emitNote({
+      note: pitch,
+      frequency: Tone.Frequency(pitch).toFrequency(),
+      velocity,
+      duration: durationSeconds,
+      role: 'guitar',
+      time,
+    });
+
     const notes = playPluckedGuitarChord({
       context: this.getAudioContext(),
       frequencies: [Tone.Frequency(pitch).toFrequency()],
@@ -475,6 +549,15 @@ class AudioManager {
     velocity: number,
     soundMode: GuitarSoundMode = 'samples',
   ): void {
+    this.emitNote({
+      note: Tone.Frequency(freq).toNote(),
+      frequency: freq,
+      velocity,
+      duration,
+      role: 'guitar',
+      time,
+    });
+
     if (soundMode === 'synth') {
       this.playWebAudioGuitarNote(freq, duration, time, velocity, 'electro-lead');
       return;
@@ -496,6 +579,19 @@ class AudioManager {
   public playGuitarChord(notes: string[], duration: number, time?: number, velocity: number = 0.2): void {
     try {
       const startTime = time ?? Tone.now() + 0.05;
+
+      // Аккорд — это полифония: каждая нота тянет свою струну.
+      notes.forEach((note, index) => {
+        this.emitNote({
+          note,
+          frequency: Tone.Frequency(note).toFrequency(),
+          velocity,
+          duration: Tone.Time(duration).toSeconds(),
+          role: 'chords',
+          time: startTime + index * 0.025,
+        });
+      });
+
       if (this.chordSampler?.loaded) {
         notes.forEach((note, index) => {
           this.chordSampler?.triggerAttackRelease(note, duration, startTime + index * 0.025, velocity);

@@ -9,7 +9,12 @@
 import { useMemo } from 'react';
 import type React from 'react';
 import type { MelodyNote } from '../../engines/PhraseEchoEngine';
+import { vibrationAmplitude } from './stringVibration';
+import './stringVibration.css';
 import './PhraseFretboard.css';
+
+/** Сила удара фразы — та же, что у фразы в аудиослое. */
+const PHRASE_VELOCITY = 0.75;
 
 export const PHRASE_MAX_FRET = 24;
 
@@ -86,6 +91,13 @@ const PhraseFretboard: React.FC<PhraseFretboardProps> = ({ notes, activeIndex = 
     return phrasePositionKey(note.string, note.fret);
   }, [activeIndex, notes]);
 
+  /** Строка, на которой сейчас играет нота: её проволока дрожит. */
+  const activeRow = useMemo(() => {
+    const note = activeIndex >= 0 ? notes[activeIndex] : undefined;
+    if (!note || note.isRest || note.string < 0) return -1;
+    return phraseStringRow(note.string);
+  }, [activeIndex, notes]);
+
   const frets = useMemo(
     () => Array.from({ length: PHRASE_MAX_FRET + 1 }, (_, index) => index),
     [],
@@ -113,10 +125,21 @@ const PhraseFretboard: React.FC<PhraseFretboardProps> = ({ notes, activeIndex = 
             <span className="phrase-fretboard__string" aria-hidden="true">{label}</span>
             <div className="phrase-fretboard__lane">
               {/* Струна — сплошная металлическая полоса через всю шейку,
-                  толщина как у настоящей струны: снизу толще, сверху тоньше */}
+                  толщина как у настоящей струны: снизу толще, сверху тоньше.
+                  Проволока играющей струны дрожит, пока играет нота. */}
               <span
-                className="phrase-fretboard__wire"
-                style={{ height: `${PHRASE_STRING_GAUGES[row]}px` }}
+                className={[
+                  'phrase-fretboard__wire',
+                  activeRow === row ? 'phrase-fretboard__wire--vibrating' : '',
+                ].filter(Boolean).join(' ')}
+                style={{
+                  height: `${PHRASE_STRING_GAUGES[row]}px`,
+                  // Толстая струна дрожит сильнее тонкой.
+                  '--vibration-amplitude': `${(
+                    vibrationAmplitude(PHRASE_VELOCITY) *
+                    (PHRASE_STRING_GAUGES[row] / PHRASE_STRING_GAUGES[PHRASE_STRING_GAUGES.length - 1])
+                  ).toFixed(2)}px`,
+                } as React.CSSProperties}
                 aria-hidden="true"
               />
               {frets.map(fret => {

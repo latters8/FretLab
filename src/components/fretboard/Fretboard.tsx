@@ -1,7 +1,17 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type React from 'react';
 import { isMusicMode, MUSIC_MODES, useMusic } from '../../context/MusicContext';
 import { playNote } from '../../utils/audioEngine';
+import { audioManager } from '../../services/AudioManager';
+import {
+  findStringPosition,
+  startVibration,
+  stopVibration,
+  vibrationAmplitude,
+  vibrationDuration,
+  STRING_VIBRATING_CLASS,
+} from './stringVibration';
+import './stringVibration.css';
 import { Button } from '../ui/Button';
 import { useTranslation } from '../../context/LocaleContext';
 import { getScaleById, LEGACY_SCALE_IDS, SCALE_FAMILIES, SCALES } from '../../data/scales';
@@ -70,6 +80,10 @@ const Fretboard: React.FC<FretboardProps> = ({ practiceMode = false }) => {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [hoveredNote, setHoveredNote] = useState<string | null>(null);
   const fretboardScrollRef = useRef<HTMLDivElement>(null);
+  /** Элементы струн грифа — к ним цепляется вибрация. */
+  const stringElements = useRef<(HTMLDivElement | null)[]>([]);
+  /** Таймеры остановки дрожи — по одному на струну. */
+  const vibrationTimers = useRef<Map<HTMLElement, number>>(new Map());
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 768);
@@ -91,7 +105,7 @@ const Fretboard: React.FC<FretboardProps> = ({ practiceMode = false }) => {
     });
   }, [practiceOpen, targetPosition]);
 
-  const strings = TUNINGS[tuningName].slice().reverse();
+  const strings = useMemo(() => TUNINGS[tuningName].slice().reverse(), [tuningName]);
   const frets = Array.from({ length: 25 }, (_, i) => i);
   const dots = [3, 5, 7, 9, 15, 17, 19, 21];
   const doubleDots = [12, 24];
@@ -104,6 +118,69 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
     setSelectedScaleId(currentMode?.group === 'arpeggio' ? mode : LEGACY_SCALE_IDS[mode] ?? 'minor');
   }, [mode]);
   useEffect(() => setPracticeScaleRoot(keyNote), [keyNote]);
+
+  /**
+   * Запустить дрожь струны.
+   *
+   * Класс ставится прямо на элементе, без React-стейта: иначе гриф
+   * перерисовывался бы на каждую ноту.
+   */
+  const vibrateString = (stringIndex: number, velocity: number, durationSeconds: number) => {
+    const element = stringElements.current[stringIndex];
+    if (!element) return;
+
+    // Новая нота на той же струне отменяет остановку прежней.
+    const previous = vibrationTimers.current.get(element);
+    if (previous !== undefined) {
+      window.clearTimeout(previous);
+      vibrationTimers.current.delete(element);
+    }
+
+    startVibration(element, {
+      className: STRING_VIBRATING_CLASS,
+      amplitude: vibrationAmplitude(velocity),
+      durationSeconds,
+    });
+
+    const stop = window.setTimeout(() => {
+      stopVibration(element, STRING_VIBRATING_CLASS);
+      vibrationTimers.current.delete(element);
+    }, durationSeconds * 1000 + 80);
+    vibrationTimers.current.set(element, stop);
+  };
+
+  // Вибрация струн: нота зазвучала — струна дрожит.
+  useEffect(() => {
+    const starts = new Set<number>();
+
+    const unsubscribe = audioManager.onNote(event => {
+      if (event.role !== 'guitar' && event.role !== 'chords') return;
+      const position = findStringPosition(event.note, strings);
+      if (!position) return;
+
+      const begin = () => vibrateString(
+        position.stringIndex,
+        event.velocity,
+        vibrationDuration(event.duration),
+      );
+
+      // Нота может быть запланирована на будущее — дрожь начинается
+      // ровно в её момент.
+      if (event.delay > 0.02) {
+        const start = window.setTimeout(begin, event.delay * 1000);
+        starts.add(start);
+      } else {
+        begin();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      starts.forEach(handle => window.clearTimeout(handle));
+      vibrationTimers.current.forEach(handle => window.clearTimeout(handle));
+      vibrationTimers.current.clear();
+    };
+  }, [strings]);
 
   const handleScaleChange = (scaleId: string, root: string = keyNote) => {
     setSelectedScaleId(scaleId);
@@ -131,8 +208,10 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
   const getNoteAtFret = (openNote: string, fret: number) =>
     ALL_NOTES[(ALL_NOTES.indexOf(openNote) + fret) % 12];
 
-  const handleNoteClick = (note: string) => {
+  const handleNoteClick = (note: string, stringIndex: number) => {
     playNote(note, 0.8, 0.35);
+    // Щипок — струна дрожит: гриф показывает, какая именно звучит.
+    vibrateString(stringIndex, 0.35, 0.8);
   };
 
   const getFretLabel = (note: string): string => {
@@ -384,13 +463,17 @@ padding: isMobile ? '12px' : '16px',
               return (
                 <div key={stringIdx} style={{ display: 'flex', alignItems: 'center', position: 'relative', height: '36px' }}>
                   {/* String line */}
-                  <div style={{
-                    position: 'absolute', left: 0, right: 0,
-                    height: `${thickness}px`,
-                    background: 'linear-gradient(to bottom, #777, #999, #555)',
-                    zIndex: 2,
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.5)',
-                  }} />
+                  <div
+                    className="fretboard__string"
+                    ref={element => { stringElements.current[stringIdx] = element; }}
+                    style={{
+                      position: 'absolute', left: 0, right: 0,
+                      height: `${thickness}px`,
+                      background: 'linear-gradient(to bottom, #777, #999, #555)',
+                      zIndex: 2,
+                      boxShadow: '0 2px 4px rgba(0,0,0,0.5)',
+                    }}
+                  />
                   {/* Open note label */}
                   <div style={{
                     width: '40px', textAlign: 'center',
@@ -425,7 +508,7 @@ padding: isMobile ? '12px' : '16px',
                           <button
                             type="button"
                             className="fretboard__note"
-                            onClick={() => handleNoteClick(note)}
+                            onClick={() => handleNoteClick(note, stringIdx)}
                             aria-label={`${note}${isRoot ? ` ${t.fretboard.tonic}` : ''}${targetRole ? `, ${locale === 'ru' ? 'роль' : 'role'}: ${targetRole}` : ''}`}
                             title={`${note}${targetRole ? ` · ${targetRole}` : ''}`}
                             style={{
