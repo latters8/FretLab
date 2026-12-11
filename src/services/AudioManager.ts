@@ -63,7 +63,7 @@ class AudioManager {
   public chordSampler: Tone.Sampler | null = null;
 
   private samplerPromises = new Map<string, Promise<void>>();
-  private samplersByFolder = new Map<string, Tone.Sampler>();
+  private samplersByKey = new Map<string, Tone.Sampler>();
   /** Текущая звуковая схема: набор образцов для каждого инструмента. */
   private scheme: SoundScheme = getSoundScheme(readStoredSoundSchemeId());
 
@@ -117,7 +117,9 @@ class AudioManager {
       guitar: new Tone.Volume(6), // +6 dB по умолчанию для гитары
       bass: new Tone.Volume(0),
       drums: new Tone.Volume(0),
-      chords: new Tone.Volume(-9), // Уровень аккордовой подложки по умолчанию
+      chords: new Tone.Volume(6), // Аккорды: раньше играли в гитарном канале (+6 дБ),
+                                  // теперь у них свой канал — с тем же уровнем,
+                                  // чтобы микс не изменился.
     };
 
     // Подключаем все каналы в мастер-шину
@@ -322,17 +324,18 @@ class AudioManager {
   /**
    * Создать сэмплер для набора образцов.
    *
-   * Сэмплеры кэшируются по папке: если гитара и аккорды берут образцы из
-   * одной папки (как в схеме №1), играет один и тот же сэмплер — образцы
-   * не декодируются дважды.
+   * Сэмплеры кэшируются по папке И каналу: в схеме №1 гитара и аккорды
+   * берут образцы из одной папки, но играют в разных каналах микшера —
+   * значит, нужны два экземпляра, иначе аккорды слышно в гитарном канале.
    */
-  private ensureSamplerFor(set: SampleSet, channel: Tone.Volume): Tone.Sampler {
-    const existing = this.samplersByFolder.get(set.folder);
+  private ensureSamplerFor(set: SampleSet, channel: Tone.Volume, channelKey: string): Tone.Sampler {
+    const key = `${set.folder}|${channelKey}`;
+    const existing = this.samplersByKey.get(key);
     if (existing) return existing;
 
     let resolveReady!: () => void;
     const ready = new Promise<void>(resolve => { resolveReady = resolve; });
-    this.samplerPromises.set(set.folder, ready);
+    this.samplerPromises.set(key, ready);
 
     const sampler = new Tone.Sampler({
       urls: set.files,
@@ -340,7 +343,7 @@ class AudioManager {
       onload: () => resolveReady(),
       onerror: () => resolveReady(),
     }).connect(channel);
-    this.samplersByFolder.set(set.folder, sampler);
+    this.samplersByKey.set(key, sampler);
     // Страховка: если образцы не пришли, ждать дальше бессмысленно —
     // играем синтезатором.
     window.setTimeout(() => resolveReady(), 10000);
@@ -350,26 +353,27 @@ class AudioManager {
   /** Создать сэмплеры по текущей звуковой схеме и дождаться их загрузки. */
   private async ensureSamplers(): Promise<void> {
     const scheme = this.scheme;
-    this.guitarSampler = this.ensureSamplerFor(scheme.guitar, this.channels.guitar);
-    // Аккорды играют в тот же канал, что и раньше: так микс не меняется.
-    this.chordSampler = this.ensureSamplerFor(scheme.chords, this.channels.guitar);
-    this.bassSampler = this.ensureSamplerFor(scheme.bass, this.channels.bass);
-    this.drumSampler = this.ensureSamplerFor(scheme.drums, this.channels.drums);
+    this.guitarSampler = this.ensureSamplerFor(scheme.guitar, this.channels.guitar, 'guitar');
+    // Аккорды — в свой канал: иначе фейдер CHORDS в микшере ничего не
+    // делает, а аккорды завязаны с соло-гитарой.
+    this.chordSampler = this.ensureSamplerFor(scheme.chords, this.channels.chords, 'chords');
+    this.bassSampler = this.ensureSamplerFor(scheme.bass, this.channels.bass, 'bass');
+    this.drumSampler = this.ensureSamplerFor(scheme.drums, this.channels.drums, 'drums');
 
     await Promise.all([
-      this.samplerPromises.get(scheme.guitar.folder),
-      this.samplerPromises.get(scheme.chords.folder),
-      this.samplerPromises.get(scheme.bass.folder),
-      this.samplerPromises.get(scheme.drums.folder),
-    ]);
+      `${scheme.guitar.folder}|guitar`,
+      `${scheme.chords.folder}|chords`,
+      `${scheme.bass.folder}|bass`,
+      `${scheme.drums.folder}|drums`,
+    ].map(key => this.samplerPromises.get(key)));
   }
 
   /** Освободить сэмплеры — нужно при смене звуковой схемы. */
   private disposeSamplers(): void {
-    this.samplersByFolder.forEach(sampler => {
+    this.samplersByKey.forEach(sampler => {
       try { sampler.dispose(); } catch { /* сэмплер мог быть уже освобождён */ }
     });
-    this.samplersByFolder.clear();
+    this.samplersByKey.clear();
     this.samplerPromises.clear();
     this.guitarSampler = null;
     this.chordSampler = null;

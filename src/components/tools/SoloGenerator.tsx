@@ -13,7 +13,7 @@ import PhraseSuggestionOverlay from './PhraseSuggestionOverlay';
 import { Button } from '../ui/Button';
 import { useTranslation } from '../../context/LocaleContext';
 import * as Tone from 'tone';
-import { audioManager, type GuitarSoundMode } from '../../services/AudioManager';
+import { audioManager } from '../../services/AudioManager';
 import {
   DrumPatterns,
   getRandomPattern,
@@ -218,16 +218,9 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
     drums: true,
   });
   const [melodyRhythm, setMelodyRhythm] = useState<MelodyRhythm>('random');
-  const [guitarSoundMode, setGuitarSoundMode] = useState<GuitarSoundMode>(() =>
-    localStorage.getItem('fretlab_guitar_sound_mode') === 'synth' ? 'synth' : 'samples',
-  );
   const [arrangement, setArrangement] = useState<FretLabArrangement | null>(null);
   /** Мягкое предупреждение: часть нот не поместилась на грифе и была пропущена. */
   const [fingeringWarning, setFingeringWarning] = useState<string | null>(null);
-
-  useEffect(() => {
-    localStorage.setItem('fretlab_guitar_sound_mode', guitarSoundMode);
-  }, [guitarSoundMode]);
 
   const sequencePartRef = useRef<Tone.Part | null>(null);
   const playheadAnimRef = useRef<number>(0);
@@ -820,7 +813,6 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
           freq,
           duration,
           velocity,
-          soundMode: guitarSoundMode,
           barIndex: Math.floor(note.beatStart / beatsPerBar)
         });
       });
@@ -889,7 +881,6 @@ const [playbackProgress, setPlaybackProgress] = useState(0);
           value.duration,
           time + 0.05,
           value.velocity,
-          value.soundMode,
         );
       } else if (value.type === 'drum') {
         audioManager.playDrumHit(value.drum, time, value.velocity);
@@ -1070,19 +1061,6 @@ const totalBars = progression.length || 4;
               {getGenreNames().map(name =>
                 <option key={name} value={name}>{name}</option>
               )}
-            </select>
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>
-            {t.soloGenerator.melodySound}
-            <select
-              className="fl-select"
-              value={guitarSoundMode}
-              onChange={event => setGuitarSoundMode(event.target.value as GuitarSoundMode)}
-              aria-label={t.soloGenerator.melodySound}
-              disabled={isPlaying}
-            >
-              <option value="samples">{t.soloGenerator.liveGuitarSamples}</option>
-              <option value="synth">{t.soloGenerator.electroLeadSynth}</option>
             </select>
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--text-muted)', fontWeight: 800 }}>
