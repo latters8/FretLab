@@ -43,6 +43,13 @@ describe('служебные звуки', () => {
     expect(velocity).toBe(0.2);
   });
 
+  it('играет ноту с октавой на той высоте, что указана', () => {
+    // Лад грифа знает октаву: шестая струна звучит как E2, а не как E4.
+    playNote('E2');
+    const [freq] = mocked.playServiceNote.mock.calls[0];
+    expect(freq).toBeCloseTo(82.407, 3);
+  });
+
   it('играет гамму по порядку с шагом из аргумента', () => {
     playScale(['C4', 'D4'], 150);
     expect(mocked.playServiceSequence).toHaveBeenCalledTimes(1);
