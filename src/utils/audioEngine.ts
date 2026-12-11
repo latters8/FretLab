@@ -24,7 +24,9 @@ const noteToFreq = (note: string): number => {
   const noteIndex = ALL_NOTES.indexOf(baseNote);
   if (noteIndex === -1) return 440;
 
-  const midi = noteIndex + (octave + 1) * 12 + 9;
+  // ⚠️ FIX: было `+ 9` — ноты поднимались на большую сексту, и служебный
+  // звук играл не ту ноту: «C» звучал как A, аккорд «Em» — как D#m.
+  const midi = noteIndex + (octave + 1) * 12;
   return 440 * Math.pow(2, (midi - 69) / 12);
 };
 
