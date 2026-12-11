@@ -36,11 +36,11 @@ describe('sound schemes', () => {
     expect(scheme.bass.folder).toBe('bass');
   });
 
-  it('scheme #2 swaps in the electric guitar and the second drum set', () => {
+  it('scheme #2 swaps in the electric guitar and keeps the drums', () => {
     const scheme = getSoundScheme('scheme-2');
     expect(scheme.guitar.folder).toBe('el.guitar neck');
     expect(scheme.chords.folder).toBe('el.guitar bridge');
-    expect(scheme.drums.folder).toBe('drums 2');
+    expect(scheme.drums.folder).toBe('drums');
     expect(scheme.bass.folder).toBe('bass');
   });
 
@@ -55,9 +55,10 @@ describe('sound schemes', () => {
     expect(SAMPLE_SETS.bridge.files).toEqual(SAMPLE_SETS.guitar.files);
   });
 
-  it('takes the ride cymbal of the second drum set in mp3', () => {
-    expect(SAMPLE_SETS.drums.files.E1).toBe('ride.wav');
-    expect(SAMPLE_SETS.drums2.files.E1).toBe('ride.mp3');
+  it('shares the drum set between the schemes', () => {
+    for (const scheme of SOUND_SCHEMES) {
+      expect(scheme.drums).toBe(SAMPLE_SETS.drums);
+    }
   });
 
   it('falls back to the default scheme for an unknown id', () => {

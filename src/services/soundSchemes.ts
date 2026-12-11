@@ -42,16 +42,6 @@ const DRUM_FILES: Record<string, string> = {
   G1: 'tom.mp3',
 };
 
-/** Во второй папке барабанов тарелка записана в mp3, а не в wav. */
-const DRUM_FILES_2: Record<string, string> = {
-  C1: 'kick.mp3',
-  D1: 'snare.mp3',
-  'F#1': 'hihat.mp3',
-  A1: 'crash.mp3',
-  E1: 'ride.mp3',
-  G1: 'tom.mp3',
-};
-
 export const SAMPLE_SETS = {
   /** Акустическая гитара — исходная звуковая схема. */
   guitar: { folder: 'guitar', files: GUITAR_FILES },
@@ -61,8 +51,6 @@ export const SAMPLE_SETS = {
   bridge: { folder: 'el.guitar bridge', files: GUITAR_FILES },
   /** Исходные барабаны. */
   drums: { folder: 'drums', files: DRUM_FILES },
-  /** Второй набор барабанов. */
-  drums2: { folder: 'drums 2', files: DRUM_FILES_2 },
   /** Бас — во всех схемах один и тот же. */
   bass: { folder: 'bass', files: BASS_FILES },
 } satisfies Record<string, SampleSet>;
@@ -101,11 +89,11 @@ export const SOUND_SCHEMES: SoundScheme[] = [
     id: 'scheme-2',
     titleRu: 'Звуковая схема №2',
     titleEn: 'Sound scheme #2',
-    hintRu: 'Электрогитара: перебор у грифа, аккорды у бриджа, барабаны «drums 2»',
-    hintEn: 'Electric guitar: neck riff, bridge chords, drums 2',
+    hintRu: 'Электрогитара: перебор у грифа, аккорды у бриджа',
+    hintEn: 'Electric guitar: neck riff, bridge chords',
     guitar: SAMPLE_SETS.neck,
     chords: SAMPLE_SETS.bridge,
-    drums: SAMPLE_SETS.drums2,
+    drums: SAMPLE_SETS.drums,
     bass: SAMPLE_SETS.bass,
   },
 ];
