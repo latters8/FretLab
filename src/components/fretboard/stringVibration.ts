@@ -32,6 +32,7 @@ const FLAT_ALIASES: Record<string, string> = {
  * струны вниз меняет её высоту, но не октавы остальных.
  */
 export const STRING_OCTAVES = [4, 3, 3, 3, 2, 2];
+
 export interface ParsedNote {
   /** Питч-класс: «C», «F#». */
   pitchClass: string;
@@ -67,27 +68,11 @@ export function parseNote(note: string): ParsedNote | null {
 }
 
 /**
- * Имя ноты по MIDI-номеру: 40 → «E2», 61 → «C#4».
- *
- * Обратная к parseNote: так гриф считает ноту на ладу, зная настоящую
- * высоту открытой струны.
- */
-export function midiToNote(midi: number): string {
-  const rounded = Math.round(midi);
-  const pitchClass = PITCH_CLASSES[((rounded % 12) + 12) % 12];
-  const octave = Math.floor(rounded / 12) - 1;
-  return `${pitchClass}${octave}`;
-}
-
-/**
  * Где на грифе сыграна нота.
  *
  * Ищем самую высокую позицию (наименьший лад): так нота окажется там, где
  * её удобнее всего взять.  Если нота ниже открытой струны или выше грифа —
  * позиции нет.
- *
- * Открытая струна может быть с октавой («E2») — тогда берётся её
- * настоящая высота, а без октавы («E») — из `octaves`.
  */
 export function findStringPosition(
   note: string,
@@ -100,8 +85,7 @@ export function findStringPosition(
 
   let best: StringPosition | null = null;
   openNotes.forEach((openNote, index) => {
-    const withOctave = /-?\d+$/.test(openNote) ? openNote : `${openNote}${octaves[index] ?? 4}`;
-    const open = parseNote(withOctave);
+    const open = parseNote(`${openNote}${octaves[index] ?? 4}`);
     if (!open) return;
     const fret = parsed.midi - open.midi;
     if (fret < 0 || fret > maxFret) return;

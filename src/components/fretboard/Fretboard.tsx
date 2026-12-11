@@ -5,8 +5,6 @@ import { playNote } from '../../utils/audioEngine';
 import { audioManager } from '../../services/AudioManager';
 import {
   findStringPosition,
-  midiToNote,
-  parseNote,
   startVibration,
   stopVibration,
   vibrationAmplitude,
@@ -20,19 +18,11 @@ import { getScaleById, LEGACY_SCALE_IDS, SCALE_FAMILIES, SCALES } from '../../da
 import { getTargetNotes, type TargetNoteRole } from '../../engines/TargetNoteEngine';
 import PracticeMode from './PracticeMode';
 
-/**
- * Строи с октавами: у открытой струны есть своя высота.
- *
- * Раньше струны были просто названиями нот, и любой лад игрался в
- * четвёртой октаве: низкая струна звучала на октаву выше, чем должна, а
- * двенадцатый лад верхней струны — на октаву ниже. Теперь лад считается
- * от настоящей высоты струны, и гриф играет то же, что и живая гитара.
- */
 const TUNINGS: Record<string, string[]> = {
-  'Standard E': ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'],
-  'Drop D': ['D2', 'A2', 'D3', 'G3', 'B3', 'E4'],
-  'Drop C': ['C2', 'G2', 'C3', 'F3', 'A3', 'D4'],
-  'D Standard': ['D2', 'G2', 'C3', 'F3', 'A3', 'D4'],
+  'Standard E': ['E', 'A', 'D', 'G', 'B', 'E'],
+  'Drop D': ['D', 'A', 'D', 'G', 'B', 'E'],
+  'Drop C': ['C', 'G', 'C', 'F', 'A', 'D'],
+  'D Standard': ['D', 'G', 'C', 'F', 'A', 'D'],
 };
 
 const MATERIALS = {
@@ -222,20 +212,8 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
     }
   };
 
-  /**
-   * Нота на ладу — с октавой: «G2».
-   *
-   * Лад считается от настоящей высоты открытой струны, поэтому шестая
-   * струна на открытой звучит как E2, а не как E4.
-   */
-  const getNoteAtFret = (openNote: string, fret: number): string => {
-    const open = parseNote(openNote);
-    if (!open) return '';
-    return midiToNote(open.midi + fret);
-  };
-
-  /** Питч-класс ноты: «G2» → «G». */
-  const getPitchClass = (note: string): string => note.replace(/-?\d+$/, '');
+  const getNoteAtFret = (openNote: string, fret: number) =>
+    ALL_NOTES[(ALL_NOTES.indexOf(openNote) + fret) % 12];
 
   const handleNoteClick = (note: string, stringIndex: number) => {
     // Сила удара 0.2: образец играет в гитарном канале (+6 дБ) и звучит
@@ -518,22 +496,21 @@ padding: isMobile ? '12px' : '16px',
                   {/* Frets */}
                   {frets.map(fret => {
                     const note = getNoteAtFret(openNote, fret);
-                    const pitch = getPitchClass(note);
-                    const isInScale = scaleNotes.includes(pitch);
-                    const targetRole = targetNoteMap?.get(pitch);
+                    const isInScale = scaleNotes.includes(note);
+                    const targetRole = targetNoteMap?.get(note);
                     const isVisible = targetNoteMap
                       ? targetRole !== undefined && (targetPosition === -1 || (fret >= targetPosition && fret <= targetPosition + 4))
                       : isInScale;
-                    const isRoot = practiceOpen ? targetRole === 'root' : pitch === keyNote;
-                    const label = getFretLabel(pitch);
-                    const fretStyle = getFretStyle(pitch);
-                    const isHovered = hoveredNote === `${pitch}-${stringIdx}-${fret}`;
+                    const isRoot = practiceOpen ? targetRole === 'root' : note === keyNote;
+                    const label = getFretLabel(note);
+                    const fretStyle = getFretStyle(note);
+                    const isHovered = hoveredNote === `${note}-${stringIdx}-${fret}`;
 
                     return (
                       <div
                         key={`${stringIdx}-${fret}`}
                         style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 3, position: 'relative' }}
-                        onMouseEnter={() => setHoveredNote(`${pitch}-${stringIdx}-${fret}`)}
+                        onMouseEnter={() => setHoveredNote(`${note}-${stringIdx}-${fret}`)}
                         onMouseLeave={() => setHoveredNote(null)}
                       >
                         {isVisible && (

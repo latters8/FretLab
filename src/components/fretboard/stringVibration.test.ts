@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   findStringPosition,
-  midiToNote,
   parseNote,
   vibrationAmplitude,
   vibrationDuration,
@@ -9,25 +8,6 @@ import {
 
 /** Открытые струны сверху вниз: 1-я (e) → 6-я (E). */
 const STANDARD = ['E', 'B', 'G', 'D', 'A', 'E'];
-
-/** Те же струны, но с настоящей высотой каждой. */
-const STANDARD_WITH_OCTAVES = ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'];
-
-describe('midiToNote', () => {
-  it('turns a midi number into a note with an octave', () => {
-    expect(midiToNote(40)).toBe('E2');
-    expect(midiToNote(60)).toBe('C4');
-    expect(midiToNote(76)).toBe('E5');
-  });
-
-  it('writes sharps', () => {
-    expect(midiToNote(61)).toBe('C#4');
-  });
-
-  it('is the opposite of parseNote', () => {
-    expect(midiToNote(parseNote('A2')?.midi ?? 0)).toBe('A2');
-  });
-});
 
 describe('parseNote', () => {
   it('reads a note with an octave', () => {
@@ -77,24 +57,6 @@ describe('findStringPosition', () => {
   it('follows the tuning', () => {
     // В Drop D шестая струна — D2: нота D2 играется на открытой.
     expect(findStringPosition('D2', ['E', 'B', 'G', 'D', 'A', 'D'])).toEqual({
-      stringIndex: 5,
-      fret: 0,
-    });
-  });
-
-  it('follows the real height of the strings', () => {
-    // Низкая струна — E2, а не E4: открытая E2 играется на шестой.
-    expect(findStringPosition('E2', STANDARD_WITH_OCTAVES)).toEqual({
-      stringIndex: 5,
-      fret: 0,
-    });
-    // C4 — первый лад второй струны (B3).
-    expect(findStringPosition('C4', STANDARD_WITH_OCTAVES)).toEqual({
-      stringIndex: 1,
-      fret: 1,
-    });
-    // В Drop D шестая струна — D2.
-    expect(findStringPosition('D2', ['E4', 'B3', 'G3', 'D3', 'A2', 'D2'])).toEqual({
       stringIndex: 5,
       fret: 0,
     });

@@ -23,14 +23,6 @@ const stubStorage = (initial: Record<string, string> = {}) => {
   return store;
 };
 
-/** MIDI-номер ноты из названия: «E2» → 40. */
-const midiOf = (note: string): number => {
-  const match = /^([A-G])(\d+)$/.exec(note);
-  if (!match) throw new Error(`не разобрали ноту ${note}`);
-  const pitchClasses = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-  return (Number(match[2]) + 1) * 12 + pitchClasses.indexOf(match[1]);
-};
-
 describe('sound schemes', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -58,30 +50,9 @@ describe('sound schemes', () => {
     }
   });
 
-  it('plays the same open strings on both guitars', () => {
+  it('plays the same notes on both guitars', () => {
+    expect(SAMPLE_SETS.neck.files).toEqual(SAMPLE_SETS.guitar.files);
     expect(SAMPLE_SETS.bridge.files).toEqual(SAMPLE_SETS.guitar.files);
-  });
-
-  it('covers the neck with the open strings and the twelfth fret', () => {
-    // Открытые струны плюс двенадцатый лад — те же ноты на октаву выше.
-    expect(Object.keys(SAMPLE_SETS.neck.files)).toEqual([
-      'E2', 'A2', 'D3', 'G3', 'B3', 'E4',
-      'E3', 'A3', 'D4', 'G4', 'B4', 'E5',
-    ]);
-  });
-
-  it('keeps a real recording within a few semitones of every note', () => {
-    // Между соседними записями не больше пяти полутонов: до любой ноты
-    // диапазона E2–E5 образец не приходится растягивать по скорости больше
-    // чем на два с половиной полутона.
-    const midis = Object.keys(SAMPLE_SETS.neck.files)
-      .map(note => midiOf(note))
-      .sort((a, b) => a - b);
-    expect(midis[0]).toBe(40);
-    expect(midis[midis.length - 1]).toBe(76);
-    for (let i = 1; i < midis.length; i += 1) {
-      expect(midis[i] - midis[i - 1]).toBeLessThanOrEqual(5);
-    }
   });
 
   it('shares the drum set between the schemes', () => {

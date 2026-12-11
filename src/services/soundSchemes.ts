@@ -13,19 +13,9 @@ export interface SampleSet {
   folder: string;
   /** Нота → имя файла. */
   files: Record<string, string>;
-  /**
-   * Выравнивать громкость образцов внутри набора.
-   *
-   * Записи делаются в разное время и на разной громкости: открытая струна
-   * пишется громко, двенадцатый лад — тихо (у грифа слабее сигнал). У
-   * струнных инструментов все ноты должны звучать одинаково громко, а у
-   * ударной установки уровни заданы самой установкой — там выравнивать
-   * нельзя.
-   */
-  equalizeLevels?: boolean;
 }
 
-/** Открытые струны: одни и те же ноты у акустики, у перебора и у бриджа. */
+/** Одни и те же ноты есть у акустической гитары и у электрогитары. */
 const GUITAR_FILES: Record<string, string> = {
   E2: 'E2.mp3',
   A2: 'A2.mp3',
@@ -33,24 +23,6 @@ const GUITAR_FILES: Record<string, string> = {
   G3: 'G3.mp3',
   B3: 'B3.mp3',
   E4: 'E4.mp3',
-};
-
-/**
- * Перебор у грифа: открытые струны плюс двенадцатый лад.
- *
- * Записи двенадцатого лада — те же ноты на октаву выше: E3, A3, D4, G4,
- * B4, E5. С ними набор закрывает диапазон E2–E5, и до любой ноты не
- * больше трёх полутонов: образец почти не приходится растягивать по
- * скорости, и высота остаётся настоящей.
- */
-const NECK_FILES: Record<string, string> = {
-  ...GUITAR_FILES,
-  E3: 'E3.mp3',
-  A3: 'A3.mp3',
-  D4: 'D4.mp3',
-  G4: 'G4.mp3',
-  B4: 'B4.mp3',
-  E5: 'E5.mp3',
 };
 
 const BASS_FILES: Record<string, string> = {
@@ -72,15 +44,15 @@ const DRUM_FILES: Record<string, string> = {
 
 export const SAMPLE_SETS = {
   /** Акустическая гитара — исходная звуковая схема. */
-  guitar: { folder: 'guitar', files: GUITAR_FILES, equalizeLevels: true },
-  /** Электрогитара, перебор у грифа: открытые струны и двенадцатый лад. */
-  neck: { folder: 'el.guitar neck', files: NECK_FILES, equalizeLevels: true },
+  guitar: { folder: 'guitar', files: GUITAR_FILES },
+  /** Электрогитара, перебор у грифа. */
+  neck: { folder: 'el.guitar neck', files: GUITAR_FILES },
   /** Электрогитара, аккорды у бриджа. */
-  bridge: { folder: 'el.guitar bridge', files: GUITAR_FILES, equalizeLevels: true },
-  /** Исходные барабаны: у них своя расстановка, выравнивать нельзя. */
-  drums: { folder: 'drums', files: DRUM_FILES, equalizeLevels: false },
+  bridge: { folder: 'el.guitar bridge', files: GUITAR_FILES },
+  /** Исходные барабаны. */
+  drums: { folder: 'drums', files: DRUM_FILES },
   /** Бас — во всех схемах один и тот же. */
-  bass: { folder: 'bass', files: BASS_FILES, equalizeLevels: true },
+  bass: { folder: 'bass', files: BASS_FILES },
 } satisfies Record<string, SampleSet>;
 
 export interface SoundScheme {

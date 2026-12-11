@@ -3,7 +3,6 @@
 import * as Tone from 'tone';
 import { playPluckedGuitarChord, type PluckedGuitarNote } from '../utils/pluckedGuitarChord';
 import { parseChord } from '../utils/chordMath';
-import { applyGain, equalizeLevels, measureLevel, type SampleLevel } from './sampleLevels';
 import {
   getSoundScheme,
   readStoredSoundSchemeId,
@@ -13,9 +12,6 @@ import {
 } from './soundSchemes';
 
 export type GuitarSoundMode = 'samples' | 'synth';
-
-/** Канал микшера, в котором играет набор образцов. */
-type SampleChannel = 'guitar' | 'chords' | 'bass' | 'drums';
 
 /** Роль инструмента, сыгравшего ноту. */
 export type NoteRole = 'guitar' | 'chords' | 'bass' | 'drums';
@@ -68,8 +64,6 @@ class AudioManager {
 
   private samplerPromises = new Map<string, Promise<void>>();
   private samplersByKey = new Map<string, Tone.Sampler>();
-  /** Наборы образцов, которые загрузились и готовы к игре. */
-  private readyBanks = new Set<string>();
   /** Текущая звуковая схема: набор образцов для каждого инструмента. */
   private scheme: SoundScheme = getSoundScheme(readStoredSoundSchemeId());
 
@@ -333,85 +327,27 @@ class AudioManager {
    * Сэмплеры кэшируются по папке И каналу: в схеме №1 гитара и аккорды
    * берут образцы из одной папки, но играют в разных каналах микшера —
    * значит, нужны два экземпляра, иначе аккорды слышно в гитарном канале.
-   *
-   * Файлы грузим сами (см. loadSamples), а не отдаём их Tone.Sampler:
-   * только так можно замерить громкость записей и выровнять их между
-   * собой до того, как образец попадёт в микс.
    */
   private ensureSamplerFor(set: SampleSet, channel: Tone.Volume, channelKey: string): Tone.Sampler {
     const key = `${set.folder}|${channelKey}`;
     const existing = this.samplersByKey.get(key);
     if (existing) return existing;
 
-    const sampler = new Tone.Sampler({ urls: {} }).connect(channel);
-    this.samplersByKey.set(key, sampler);
-
     let resolveReady!: () => void;
     const ready = new Promise<void>(resolve => { resolveReady = resolve; });
     this.samplerPromises.set(key, ready);
 
-    void this.loadSamples(sampler, set, key).then(resolveReady, resolveReady);
+    const sampler = new Tone.Sampler({
+      urls: set.files,
+      baseUrl: `./samples/${set.folder}/`,
+      onload: () => resolveReady(),
+      onerror: () => resolveReady(),
+    }).connect(channel);
+    this.samplersByKey.set(key, sampler);
     // Страховка: если образцы не пришли, ждать дальше бессмысленно —
     // играем синтезатором.
     window.setTimeout(() => resolveReady(), 10000);
     return sampler;
-  }
-
-  /**
-   * Загрузить образцы набора в сэмплер.
-   *
-   * Файлы скачиваются и декодируются здесь, а не внутри Tone.Sampler:
-   * так можно замерить громкость каждой записи и выровнять образцы между
-   * собой (см. sampleLevels) — записи двенадцатого лада сделаны в
-   * несколько раз тише открытых струн, и без выравнивания верхние ноты
-   * на грифе почти не слышно.
-   */
-  private async loadSamples(sampler: Tone.Sampler, set: SampleSet, key: string): Promise<void> {
-    const notes = Object.keys(set.files);
-    const loaded = await Promise.all(notes.map(async note => {
-      try {
-        const url = `./samples/${encodeURIComponent(set.folder)}/${set.files[note]}`;
-        const buffer = await Tone.ToneAudioBuffer.load(url);
-        return { note, buffer };
-      } catch {
-        // Файл не пришёл — этой ноты просто не будет в сэмплере.
-        return null;
-      }
-    }));
-
-    const levels: Record<string, SampleLevel> = {};
-    loaded.forEach(entry => {
-      if (entry) levels[entry.note] = measureLevel(entry.buffer);
-    });
-    const gains = set.equalizeLevels ? equalizeLevels(levels) : {};
-
-    loaded.forEach(entry => {
-      if (!entry) return;
-      applyGain(entry.buffer, gains[entry.note] ?? 1);
-      sampler.add(entry.note as Tone.Unit.Note, entry.buffer);
-    });
-
-    this.readyBanks.add(key);
-  }
-
-  /** Ключ набора образцов для канала микшера. */
-  private bankKey(channelKey: SampleChannel): string {
-    const set = channelKey === 'guitar' ? this.scheme.guitar
-      : channelKey === 'chords' ? this.scheme.chords
-      : channelKey === 'bass' ? this.scheme.bass
-      : this.scheme.drums;
-    return `${set.folder}|${channelKey}`;
-  }
-
-  /**
-   * Готовы ли образцы канала к игре.
-   *
-   * У Tone.Sampler признак готовности — общий, по всем буферам сразу, а
-   * у нас образцы добавляются в сэмплер по мере загрузки. Поэтому
-   * готовность считаем сами.
-   */
-  private isBankReady(channelKey: SampleChannel): boolean {
-    return this.readyBanks.has(this.bankKey(channelKey));
   }
 
   /** Создать сэмплеры по текущей звуковой схеме и дождаться их загрузки. */
@@ -439,7 +375,6 @@ class AudioManager {
     });
     this.samplersByKey.clear();
     this.samplerPromises.clear();
-    this.readyBanks.clear();
     this.guitarSampler = null;
     this.chordSampler = null;
     this.bassSampler = null;
@@ -514,7 +449,7 @@ class AudioManager {
     });
 
     // Если сэмплер загружен
-    if (this.isBankReady('guitar')) {
+    if (this.guitarSampler && this.guitarSampler.loaded) {
       // ИСПРАВЛЕНИЕ: Конвертируем частоту (number) в строку-ноту, чтобы Sampler мог её проиграть
       this.guitarSampler.triggerAttackRelease(noteName, duration, t, velocity);
       return;
@@ -632,7 +567,7 @@ class AudioManager {
       return;
     }
 
-    if (this.isBankReady('guitar')) {
+    if (this.guitarSampler?.loaded) {
       this.guitarSampler.triggerAttackRelease(
         Tone.Frequency(freq).toNote(),
         duration,
@@ -661,7 +596,7 @@ class AudioManager {
         });
       });
 
-      if (this.isBankReady('chords')) {
+      if (this.chordSampler?.loaded) {
         notes.forEach((note, index) => {
           this.chordSampler?.triggerAttackRelease(note, duration, startTime + index * 0.025, velocity);
         });
@@ -788,7 +723,7 @@ class AudioManager {
     this.ensureContextRunning();
     const when = time ?? Tone.now() + 0.02;
 
-    if (this.isBankReady('guitar')) {
+    if (this.guitarSampler?.loaded) {
       this.guitarSampler.triggerAttackRelease(
         Tone.Frequency(freq).toNote(),
         duration,
@@ -828,7 +763,7 @@ class AudioManager {
     this.ensureContextRunning();
     const when = time ?? Tone.now() + 0.02;
 
-    if (this.isBankReady('chords')) {
+    if (this.chordSampler?.loaded) {
       freqs.forEach((freq, index) => {
         this.chordSampler?.triggerAttackRelease(
           Tone.Frequency(freq).toNote(),
@@ -858,7 +793,7 @@ class AudioManager {
   // ============================================
   public playBassNote(note: string | number, duration: Tone.Unit.Time, time?: Tone.Unit.Time, velocity: number = 0.9) {
     const t = time || Tone.now();
-    if (this.isBankReady('bass')) {
+    if (this.bassSampler && this.bassSampler.loaded) {
       this.bassSampler.triggerAttackRelease(note, duration, t, velocity);
     } else {
       this.bassSynth.triggerAttackRelease(note, duration, t, velocity);
@@ -878,7 +813,7 @@ class AudioManager {
     };
 
     // Если сэмплер загружен — используем его
-    if (this.isBankReady('drums')) {
+    if (this.drumSampler && this.drumSampler.loaded) {
       const note = noteMap[type];
       if (note) {
         this.drumSampler.triggerAttackRelease(note, 0.2, defaultTime, vel);
