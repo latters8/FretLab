@@ -685,11 +685,28 @@ class AudioManager {
    * Контекст Tone запускается только после жеста пользователя, а образцы
    * грузить можно и раньше. Без этого первый клик по грифу играл бы
    * синтезом, а не гитарой.
+   *
+   * Образцы не только создаются, но и записываются в `guitarSampler` и
+   * `chordSampler`: служебные звуки играют именно через них, и без этого
+   * они уходили бы в синтез-фолбэк, пока образцы грузятся.
    */
   public preloadGuitarSamples(): void {
     const scheme = this.scheme;
-    this.ensureSamplerFor(scheme.guitar, this.channels.guitar, 'guitar');
-    this.ensureSamplerFor(scheme.chords, this.channels.chords, 'chords');
+    this.guitarSampler = this.ensureSamplerFor(scheme.guitar, this.channels.guitar, 'guitar');
+    this.chordSampler = this.ensureSamplerFor(scheme.chords, this.channels.chords, 'chords');
+  }
+
+  /**
+   * Запустить контекст Tone, если он ещё спит.
+   *
+   * Браузеры не пускают звук без жеста пользователя, а служебные звуки
+   * играются по клику — значит контекст надо поднимать прямо здесь, иначе
+   * первый звук пропадёт.
+   */
+  private ensureContextRunning(): void {
+    if (Tone.getContext().state === 'suspended') {
+      void Tone.start();
+    }
   }
 
   /**
@@ -703,6 +720,7 @@ class AudioManager {
    * струн — гриф и так дрожит той струной, которую нажали.
    */
   public playServiceNote(freq: number, duration: number, velocity = 0.2, time?: number): void {
+    this.ensureContextRunning();
     const when = time ?? Tone.now() + 0.02;
 
     if (this.guitarSampler?.loaded) {
@@ -742,6 +760,7 @@ class AudioManager {
    * В схеме №2 это электрогитара у бриджа, в №1 — акустическая гитара.
    */
   public playServiceChord(freqs: number[], duration: number, velocity = 0.2, time?: number): void {
+    this.ensureContextRunning();
     const when = time ?? Tone.now() + 0.02;
 
     if (this.chordSampler?.loaded) {
