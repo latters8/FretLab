@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type React from 'react';
 import { useMusic } from '../context/MusicContext';
+import { audioManager } from '../services/AudioManager';
 import { playChordByName, playScale } from '../utils/audioEngine';
 import {
   PRACTICE_PLANS,
@@ -38,6 +39,13 @@ const PracticeDashboard: React.FC = () => {  const { getScaleNotes, bpm } = useM
   useEffect(() => {
     localStorage.setItem('fretlab_practice_progress', JSON.stringify(userProgress));
   }, [userProgress]);
+
+  // Образцы гитары грузим сразу: контекст запускается только после жеста
+  // пользователя, и без загрузки первый звук играл бы синтезом, а не
+  // гитарой.
+  useEffect(() => {
+    audioManager.preloadGuitarSamples();
+  }, []);
 
   const handleStartExercise = (exercise: Exercise) => {
     setSelectedExercise(exercise);

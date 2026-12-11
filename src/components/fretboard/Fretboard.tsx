@@ -119,6 +119,13 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
   }, [mode]);
   useEffect(() => setPracticeScaleRoot(keyNote), [keyNote]);
 
+  // Образцы гитары грузим сразу: контекст запускается только после жеста
+  // пользователя, и без загрузки первый клик по грифу играл бы синтезом,
+  // а не гитарой.
+  useEffect(() => {
+    audioManager.preloadGuitarSamples();
+  }, []);
+
   /**
    * Запустить дрожь струны.
    *
@@ -209,7 +216,9 @@ const isCyberpunk = material === 'glass' && fretColor === 'light';
     ALL_NOTES[(ALL_NOTES.indexOf(openNote) + fret) % 12];
 
   const handleNoteClick = (note: string, stringIndex: number) => {
-    playNote(note, 0.8, 0.35);
+    // Сила удара 0.2: образец играет в гитарном канале (+6 дБ) и звучит
+    // громче прежнего треугольного осциллятора.
+    playNote(note, 0.8, 0.2);
     // Щипок — струна дрожит: гриф показывает, какая именно звучит.
     vibrateString(stringIndex, 0.35, 0.8);
   };

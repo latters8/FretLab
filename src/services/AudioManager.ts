@@ -676,6 +676,100 @@ class AudioManager {
   }
 
   // ============================================
+  // 🎸 СЛУЖЕБНЫЕ ЗВУКИ (ГРИФ, ГАММЫ, АККОРДЫ)
+  // ============================================
+
+  /**
+   * Загрузить гитарные образцы заранее.
+   *
+   * Контекст Tone запускается только после жеста пользователя, а образцы
+   * грузить можно и раньше. Без этого первый клик по грифу играл бы
+   * синтезом, а не гитарой.
+   */
+  public preloadGuitarSamples(): void {
+    const scheme = this.scheme;
+    this.ensureSamplerFor(scheme.guitar, this.channels.guitar, 'guitar');
+    this.ensureSamplerFor(scheme.chords, this.channels.chords, 'chords');
+  }
+
+  /**
+   * Служебная нота: образец гитары текущей схемы на точной высоте.
+   *
+   * Высота всегда точная: Tone.js переносит образец на нужную ноту сам —
+   * берёт ближайший сэмпл и меняет скорость воспроизведения (playbackRate)
+   * так, чтобы получилась ровно запрошенная высота, а не приблизительная.
+   *
+   * Событие ноты не отправляется: служебный звук не должен дёргать вибрацию
+   * струн — гриф и так дрожит той струной, которую нажали.
+   */
+  public playServiceNote(freq: number, duration: number, velocity = 0.2, time?: number): void {
+    const when = time ?? Tone.now() + 0.02;
+
+    if (this.guitarSampler?.loaded) {
+      this.guitarSampler.triggerAttackRelease(
+        Tone.Frequency(freq).toNote(),
+        duration,
+        when,
+        velocity,
+      );
+      return;
+    }
+
+    // Образцы ещё не пришли — играем синтезом, но подтягиваем загрузку,
+    // чтобы следующий звук уже был гитарой.
+    this.preloadGuitarSamples();
+    this.playWebAudioGuitarNote(freq, duration, when, velocity);
+  }
+
+  /**
+   * Служебная последовательность нот — гамма или арпеджио.
+   */
+  public playServiceSequence(
+    freqs: number[],
+    noteDuration: number,
+    velocity = 0.12,
+    spacing = 0.15,
+  ): void {
+    const start = Tone.now() + 0.02;
+    freqs.forEach((freq, index) => {
+      this.playServiceNote(freq, noteDuration, velocity, start + index * spacing);
+    });
+  }
+
+  /**
+   * Служебный аккорд: образцы аккордов схемы на точной высоте.
+   *
+   * В схеме №2 это электрогитара у бриджа, в №1 — акустическая гитара.
+   */
+  public playServiceChord(freqs: number[], duration: number, velocity = 0.2, time?: number): void {
+    const when = time ?? Tone.now() + 0.02;
+
+    if (this.chordSampler?.loaded) {
+      freqs.forEach((freq, index) => {
+        this.chordSampler?.triggerAttackRelease(
+          Tone.Frequency(freq).toNote(),
+          duration,
+          when + index * 0.025,
+          velocity,
+        );
+      });
+      return;
+    }
+
+    this.preloadGuitarSamples();
+    const plucked = playPluckedGuitarChord({
+      context: this.getAudioContext(),
+      frequencies: freqs,
+      startTime: when,
+      duration,
+      velocity,
+      strumDelay: 0.05,
+      connect: gain => Tone.connect(gain as any, this.channels.chords),
+    });
+    plucked.forEach(note => this.trackOscillator(note.oscillator));
+  }
+
+  // ============================================
   // 🎻 ВОСПРОИЗВЕДЕНИЕ БАСА
   // ============================================
   public playBassNote(note: string | number, duration: Tone.Unit.Time, time?: Tone.Unit.Time, velocity: number = 0.9) {
