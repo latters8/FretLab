@@ -964,6 +964,37 @@ button, input, select, textarea {
   }
 }
 
+/* --- МОБИЛЬНАЯ ШАПКА: КОНТРОЛЫ ПЕРЕНОСЯТСЯ, А НЕ УХОДЯТ ЗА ЭКРАН ---
+   .header-meta держит три селекта в одну строку (white-space: nowrap) и
+   не сжимается (flex-shrink: 0). На телефоне суммарная ширина блока
+   (~590 px) больше ширины окна (~440 px), поэтому «Звуковая схема»
+   уезжала за правый край и оставалась недоступной — вернуть её переходом
+   по страницам было нельзя, это разметка, а не прокрутка.
+
+   Разрешаем перенос строк внутри блока и сжатие до ширины окна:
+   контролы встают в две строки вместо того, чтобы выходить за экран. */
+@media (max-width: 768px) {
+  .header-meta {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+    row-gap: 8px;
+    align-content: flex-start;
+  }
+  .header-meta-item {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .header-meta-select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .header-meta-label {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 600px) {
   .bottom-nav-item__full-label {
     display: none;
