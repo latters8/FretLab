@@ -1,0 +1,35 @@
+{
+  "name": "FretLab — интерактивная гитарная платформа",
+  "short_name": "FretLab",
+  "description": "Интерактивный гриф гитары, словарь аккордов, AI-генерация соло, гитарный процессор, тюнер, тренажёр слуха и игровая комната.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "id": "/FretLab/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090B0C",
+  "theme_color": "#090B0C",
+  "categories": ["music", "education", "entertainment"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

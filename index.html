@@ -10,15 +10,25 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 
-    <!-- ===== FAVICON ===== -->
+    <!-- ===== ИКОНКИ И ФАВИКОН ===== -->
+    <!-- Поисковики берут знак из этих ссылок: SVG — для современных браузеров,
+         PNG и ICO — для краулеров и старых клиентов, манифест — для PWA. -->
     <link rel="icon" type="image/svg+xml" href="/FretLab/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/FretLab/icon-192.png" />
     <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/FretLab/favicon.ico" />
-    <link rel="apple-touch-icon" href="/FretLab/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/FretLab/apple-touch-icon.png" />
+    <link rel="manifest" href="/FretLab/site.webmanifest" />
 
     <!-- ===== ОСНОВНЫЕ МЕТА-ТЕГИ ===== -->
     <meta name="description" content="FretLab — профессиональная интерактивная гитарная платформа с AI-генерацией соло,микшером, тюнером и игровой комнатой. Изучай гитару онлайн бесплатно." />
     <meta name="keywords" content="гитара онлайн, обучение гитаре, AI генератор соло, guitar learning, гитарный тюнер, DAW онлайн, fretboard, табулатуры, аккорды, музыкальная теория, fretlab" />
     <meta name="author" content="FretLab Team" />
+    <meta name="application-name" content="FretLab" />
+    <meta name="theme-color" content="#090B0C" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="FretLab" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="robots" content="index, follow" />
     <meta name="googlebot" content="index, follow" />
     <meta name="yandex" content="index, follow" />
@@ -34,15 +44,20 @@
     <meta property="og:description" content="Профессиональная гитарная платформа с AI-генерацией соло, DAW-микшером, тюнером и обучением музыке. Бесплатно онлайн." />
     <meta property="og:url" content="https://latters8.github.io/FretLab/" />
     <meta property="og:image" content="https://latters8.github.io/FretLab/hero.png" />
+    <meta property="og:image:secure_url" content="https://latters8.github.io/FretLab/hero.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="FretLab — интерактивная гитарная платформа" />
     <meta property="og:locale" content="ru_RU" />
+    <meta property="og:locale:alternate" content="en_US" />
 
     <!-- ===== TWITTER CARD ===== -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="FretLab — интерактивная гитарная платформа с AI" />
     <meta name="twitter:description" content="Профессиональная гитарная платформа с AI-генерацией соло, DAW-микшером, тюнером и обучением музыке." />
     <meta name="twitter:image" content="https://latters8.github.io/FretLab/hero.png" />
+    <meta name="twitter:image:alt" content="FretLab — интерактивная гитарная платформа" />
 
     <!-- ===== GEO META (для локального SEO) ===== -->
     <meta name="geo.region" content="RU" />
@@ -59,6 +74,14 @@
       "applicationCategory": "EducationalApplication",
       "operatingSystem": "All",
       "browserRequirements": "Modern browser with Web Audio API support",
+      "image": "https://latters8.github.io/FretLab/hero.png",
+      "screenshot": "https://latters8.github.io/FretLab/hero.png",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://latters8.github.io/FretLab/icon-512.png",
+        "width": 512,
+        "height": 512
+      },
       "offers": {
         "@type": "Offer",
         "price": "0",
@@ -151,7 +174,7 @@
       .fl-privacy-inner p { margin-bottom: 15px; color: #ccc; }
       .fl-privacy-inner .fl-close-btn { margin-top: 30px; width: 100%; }
     </style>
-    <script type="module" crossorigin src="/FretLab/assets/index-DZADYBK8.js"></script>
+    <script type="module" crossorigin src="/FretLab/assets/index-B7k4wLYg.js"></script>
     <link rel="modulepreload" crossorigin href="/FretLab/assets/vendor-react-GxMAwJfR.js">
     <link rel="modulepreload" crossorigin href="/FretLab/assets/vendor-audio-nZA5jhro.js">
     <link rel="stylesheet" crossorigin href="/FretLab/assets/index-DGbNibUk.css">

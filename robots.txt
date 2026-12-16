@@ -1,20 +1,13 @@
-# Robots.txt for FretLab
-# https://latters8.github.io/FretLab/
+# FretLab — https://latters8.github.io/FretLab/
+#
+# Сайт статический и открытый целиком: закрытых разделов нет, смотреть всё.
 
 User-agent: *
 Allow: /
 
-# Sitemap
-Sitemap: https://latters8.github.io/FretLab/sitemap.xml
-
-# Crawl-delay
-Crawl-delay: 10
-
-# Disallow paths (if any)
-# Disallow: /private/
-
-# Yandex specific
+# Яндекс обходит спокойнее — ему хватает двух секунд между запросами.
 User-agent: Yandex
 Allow: /
-Crawl-delay: 5
+Crawl-delay: 2
 
+Sitemap: https://latters8.github.io/FretLab/sitemap.xml
