@@ -3047,6 +3047,163 @@ CSS `index-DGbNibUk.css`. Мобильный viewport эмулирован ifram
 звуков и тест), `4950e2d` (сэмплеры записываются при предзагрузке, контекст
 запускается по клику).
 
+## 43. Откат правок 12-го лада
 
+### 43.1. Задача
 
+После записи образцов 12-го лада тембр сайта изменился, и на это была
+жалоба: «получился разный тембр, нужно откатить эти изменения до
+предыдущей версии». Нужно было вернуть сайт к состоянию до этих правок.
 
+### 43.2. Что было откатано
+
+Два коммита:
+
+* `c8214eb` «Add the twelfth fret samples and the real fret pitches» — шесть
+  новых записей 12-го лада (`A3`, `B4`, `D4`, `E3`, `E5`, `G4` по 33 943 б) и
+  код, который переносит ноты на реальные высоты ладов;
+* `c847ad2` «Record the twelfth fret samples on the live site» — запись на
+  живой сайт: раздел этого аудита и деплой.
+
+Откат сделан обратными коммитами, а не `reset --hard` с force-push:
+
+```
+git revert --no-edit c847ad2   → 42a7b9b
+git revert --no-edit c8214eb   → c5ea36f
+```
+
+История сохранена, force-push не понадобился.
+
+### 43.3. Что получилось
+
+* `git diff --name-status 0ebac4a HEAD` показывает только файлы SEO-правки
+  (раздел 44) — код до отката восстановлен целиком.
+* В репозитории остались исходные шесть записей `el.guitar neck`
+  (`E2`, `A2`, `D3`, `G3`, `B3`, `E4`); записей 12-го лада в индексе нет.
+* Прод передеплоен: ветка `gh-pages` — `a2095cc`, бандл `index-DZADYBK8.js`,
+  то есть та же сборка, что до правок по 12-му ладу.
+
+### 43.4. Записи пользователя
+
+Записи, сделанные пользователем, не пропали: они лежат на диске
+(`public/samples/el.guitar neck/{A3,B4,D4,E3,E5,G4}.mp3`), но не закоммичены —
+код их не использует и в публикацию они не попадают. Это сделано намеренно:
+откат не должен уничтожать чужую работу.
+
+## 44. Поиск, превью и иконки: почему в выдаче был глобус
+
+### 44.1. Задача
+
+В выдаче Google вместо знака FretLab показывался глобус, а картинки в
+результатах поиска не было. Задача — привести поисковую часть сайта в
+порядок: иконки во всех форматах, превью, `robots.txt` и `sitemap.xml`, полный
+набор мета-тегов. README при этом должен описывать проект как есть: без
+планов на будущее и без инструкций, куда и как выкладывать сайт.
+
+### 44.2. Что было не так
+
+* **Превью не отдавалось.** `og:image` вёл на
+  `https://latters8.github.io/FretLab/hero.png`, но файла `public/hero.png` в
+  репозитории не было: единственный `hero.png` лежал в `src/assets/`
+  (343×361, иллюстрация AI Studio) и в публикацию не попадал. В выдаче и в
+  соцсетях картинка была пустой.
+* **Иконки объявлены частично.** Были только `favicon.svg`, `favicon.ico` и
+  `apple-touch-icon.png`: без PNG 192/512, без размера у apple-touch-иконки,
+  без web-манифеста. Краулер, которому нужен PNG или манифест, знак не
+  находил.
+* **`robots.txt` был засыпан комментариями-заглушками** и содержал общий
+  `Crawl-delay: 10` для всех агентов, включая Googlebot.
+* **`sitemap.xml`** содержал `lastmod` от 2025-01-15 — на год старше текущей
+  правки.
+* **Мета-теги неполные:** не было `theme-color`, `canonical` в Helmet,
+  `og:image:type`, `og:image:alt`, `twitter:image:alt`, `og:locale:alternate`;
+  в JSON-LD не было `image`, `screenshot` и `logo`.
+* **README** содержал список плановых доработок и инструкции по публикации
+  сайта.
+
+### 44.3. Что сделано
+
+**Превью.** `public/hero.png` — 1200×630, 144 992 б. Рисуется скриптом
+`scripts/make_og_image.ps1` (System.Drawing: градиентный фон, знак с лаймовым
+свечением, «FretLab», подпись «Интерактивная гитарная платформа», строка
+«Гриф · Аккорды · AI-соло · Тюнер · Тренажёр слуха» и полоска грифа с
+нотами). Картинка пересобирается одной командой после смены бренда, а не
+рисуется вручную. Скрипт пришлось добавить через `git add -f`: в `.gitignore`
+есть правило `scripts/*` с исключением только для
+`build-legendary-library.ts`.
+
+**Иконки.** В `index.html` объявлены SVG (`/favicon.svg`), PNG 192
+(`/icon-192.png`), ICO 16/32/48 (`/favicon.ico`), apple-touch-icon 180 и
+`/site.webmanifest`. Пути оставлены корневыми относительными: Vite сам
+переписывает их с base (`/FretLab/favicon.svg`) — это работает и на dev, и на
+проде.
+
+**Манифест.** `public/site.webmanifest`: имя, `short_name`, тема `#090B0C`,
+иконки 192 и 512 (512 помечена `maskable`).
+
+**robots.txt.** Переписан: `User-agent: *` / `Allow: /`, отдельный блок
+Яндекса с `Crawl-delay: 2`, ссылка на карту сайта. Заглушки-комментарии
+убраны, общий `Crawl-delay: 10` убран — он тормозил обход всего сайта,
+включая Googlebot.
+
+**sitemap.xml.** `lastmod` обновлён на 2026-12-16.
+
+**Мета-теги и разметка.** В `index.html` добавлены `application-name`,
+`theme-color`, `mobile-web-app-capable`, `apple-mobile-web-app-capable`,
+`apple-mobile-web-app-title`, `apple-mobile-web-app-status-bar-style`,
+`og:image:secure_url`, `og:image:type`, `og:image:alt`, `og:locale:alternate`,
+`twitter:image:alt`; в JSON-LD — `image`, `screenshot` и `logo`.
+`src/components/SEOHead.tsx` (Helmet) дополнен `robots`, `theme-color`,
+`canonical`, `og:image:secure_url/type/width/height/alt`, `og:locale`,
+`og:locale:alternate`, `twitter:image:alt`.
+
+Per-module SEO в проекте уже был (`seoByModule` в `AppShell.tsx` +
+`SEOHead.tsx`) — дублировать его не стал, только дополнил набор тегов.
+Переход на отдельные индексируемые URL модулей (path-routing) не делался:
+это заметное расширение объёма, и оно тянет за собой переработку роутинга.
+
+**README.** Переписан: бейджи, краткое описание, таблица всех 10 модулей со
+слотами-хэшами, возможности по модулям, стек, дерево файлов, темы, хоткеи
+(`Ctrl/Cmd + 1…9`), ссылки на `AUDIT.md` / `AUDIT-TONIC.md` / `NOTICE.md`,
+лицензия MIT. Журнал изменений и внутренние настройки убраны: история живёт
+в `AUDIT.md`, планов и инструкций по публикации в README нет.
+
+### 44.4. Проверка на проде
+
+Прод: `https://latters8.github.io/FretLab/`, ветка `gh-pages` — `8fff198`,
+бандл `index-B7k4wLYg.js`.
+
+| Файл | HTTP | Тип | Размер |
+|---|---|---|---|
+| `hero.png` | 200 | `image/png` | 144 992 |
+| `site.webmanifest` | 200 | `application/manifest+json` | 1 006 |
+| `robots.txt` | 200 | `text/plain` | 442 |
+| `sitemap.xml` | 200 | `application/xml` | 277 |
+| `favicon.svg` | 200 | `image/svg+xml` | 25 002 |
+| `favicon.ico` | 200 | `image/vnd.microsoft.icon` | 64 244 |
+| `icon-192.png` | 200 | `image/png` | 24 384 |
+| `icon-512.png` | 200 | `image/png` | 104 847 |
+| `apple-touch-icon.png` | 200 | `image/png` | 21 945 |
+
+DOM живой страницы: иконки
+`[/FretLab/favicon.svg, /FretLab/icon-192.png, /FretLab/favicon.ico, /FretLab/apple-touch-icon.png, /FretLab/site.webmanifest]`,
+`canonical` = `https://latters8.github.io/FretLab/`, на месте `og:image`,
+`og:image:type`, `og:image:alt`, `twitter:image`, `twitter:image:alt`;
+JSON-LD парсится и содержит `image`, `screenshot`, `logo`, title =
+«Гриф гитары онлайн | FretLab» (Helmet подставил название модуля).
+
+### 44.5. Что дальше с глобусом
+
+Знак в выдаче Google — это кэш поисковика, а не файл на сайте: Google
+пересобирает его при повторном обходе страницы. Иконки теперь объявлены во
+всех форматах, которые краулер запрашивает, поэтому при переобходе глобус
+сменится на знак. Ускорить пересборку можно только запросом на переобход в
+Search Console — вручную, из кода это не сделать.
+
+### 44.6. Сборка
+
+`tsc -b` → чисто; `vitest` → 312 тестов, 28 файлов, все зелёные;
+`eslint src` → 0 ошибок (63 предупреждения, как базово);
+`npm run build` → `index-B7k4wLYg.js`.
+
+Коммит `83018de` — «Add the search and social preview assets».
